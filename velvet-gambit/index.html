@@ -108,8 +108,7 @@
     transition:border-color .15s ease, background .15s ease;
   }
   .opponent-tag:hover{ border-color:var(--gold); background:rgba(201,162,75,.12); }
-  .opponent-tag .pips{ letter-spacing:1px; color:var(--gold); font-size:11px; }
-  .opponent-tag .pips .dim{ color:var(--gold-dim); opacity:.4; }
+  .opponent-tag .pips{ color:var(--gold); font-family:'Space Mono', monospace; font-size:10px; letter-spacing:0; text-transform:none; }
 
   .status-line{
     display:flex;
@@ -441,6 +440,8 @@
     padding:26px 28px 22px;
     max-width:560px;
     width:100%;
+    max-height:calc(100vh - 48px);
+    overflow-y:auto;
     box-shadow:0 40px 80px -24px rgba(0,0,0,.85);
   }
   .bot-card-wrap > h3{
@@ -486,8 +487,20 @@
     display:flex; align-items:center; justify-content:space-between;
     gap:8px;
   }
-  .bot-card .bot-pips{ color:var(--gold); font-size:12px; letter-spacing:1px; }
-  .bot-card .bot-pips .dim{ color:var(--gold-dim); opacity:.4; }
+  .bot-card .bot-pips{
+    color:var(--gold);
+    font-family:'Space Mono', monospace;
+    font-size:10.5px;
+    letter-spacing:.02em;
+    white-space:nowrap;
+  }
+  .bot-card.final{
+    grid-column:1 / -1;
+    border-color:var(--blood);
+    background:linear-gradient(180deg, rgba(178,51,71,.16), rgba(178,51,71,.05));
+  }
+  .bot-card.final:hover{ border-color:#d94a60; background:rgba(178,51,71,.2); }
+  .bot-card.final .bot-pips{ color:#e97b8b; }
   .bot-card .bot-blurb{ margin-top:6px; font-size:13px; font-style:italic; color:var(--ink-faint); line-height:1.4; }
 
   .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
@@ -538,10 +551,10 @@
   <div class="marquee">
     <h1>Velvet Gambit</h1>
     <div class="tagline">A quiet game, played after hours — the house is patient.</div>
-    <div class="side-tag">You play <strong>White</strong> — the house plays Black.</div>
+    <div class="side-tag">You play <strong>White</strong> — your opponent plays Black.</div>
     <div class="opponent-tag" id="opponentTag" role="button" tabindex="0" title="Change opponent">
-      Facing <strong id="opponentName">The Director</strong>
-      <span class="pips" id="opponentPips">♦♦♦◇</span>
+      Facing <strong id="opponentName">Rageem</strong>
+      <span class="pips" id="opponentPips">Level 3 · 1200 Elo</span>
     </div>
   </div>
 
@@ -643,11 +656,10 @@
 
 <span class="sr-only" id="liveRegion" aria-live="polite"></span>
 
-<script>
+<script id="engine">
 /* ===================================================================
-   CHESS ENGINE — pure, DOM-free. Verified against perft(1..4) from the
-   standard start position (20 / 400 / 8902 / 197281 — all exact) plus
-   targeted tests for castling, en passant, promotion and checkmate.
+   CHESS ENGINE — pure, DOM-free; runs in the page and in a Web Worker.
+   Board: 8x8 array, row 0 = rank 8, col 0 = file a. Pieces: 'wP'..'bK'.
    =================================================================== */
 function initialBoard(){
   var b = [];
@@ -675,64 +687,49 @@ function colorOf(piece){ return piece ? piece[0] : null; }
 function typeOf(piece){ return piece ? piece[1] : null; }
 function opponent(color){ return color === 'w' ? 'b' : 'w'; }
 
-var SLIDE_DIRS = {
-  B: [[-1,-1],[-1,1],[1,-1],[1,1]],
-  R: [[-1,0],[1,0],[0,-1],[0,1]],
-  Q: [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]
-};
+var DIAG = [[-1,-1],[-1,1],[1,-1],[1,1]];
+var ORTH = [[-1,0],[1,0],[0,-1],[0,1]];
+var SLIDE_DIRS = { B: DIAG, R: ORTH, Q: DIAG.concat(ORTH) };
 var KNIGHT_OFFSETS = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
 var KING_OFFSETS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
 
-function attacksFrom(board, r, c){
-  var piece = board[r][c];
-  if (!piece) return [];
-  var type = typeOf(piece), color = colorOf(piece);
-  var out = [];
-  if (type === 'P'){
-    var dir = color === 'w' ? -1 : 1;
-    [[dir,-1],[dir,1]].forEach(function(d){
-      var nr=r+d[0], nc=c+d[1];
-      if (inBounds(nr,nc)) out.push([nr,nc]);
-    });
-  } else if (type === 'N'){
-    KNIGHT_OFFSETS.forEach(function(d){
-      var nr=r+d[0], nc=c+d[1];
-      if (inBounds(nr,nc)) out.push([nr,nc]);
-    });
-  } else if (type === 'K'){
-    KING_OFFSETS.forEach(function(d){
-      var nr=r+d[0], nc=c+d[1];
-      if (inBounds(nr,nc)) out.push([nr,nc]);
-    });
-  } else if (SLIDE_DIRS[type]){
-    SLIDE_DIRS[type].forEach(function(d){
-      var nr=r+d[0], nc=c+d[1];
-      while (inBounds(nr,nc)){
-        out.push([nr,nc]);
-        if (board[nr][nc]) break;
-        nr+=d[0]; nc+=d[1];
-      }
-    });
+// Looks outward from the target square for each kind of attacker, instead
+// of generating every enemy piece's moves — the hot path of the search.
+function isSquareAttacked(board, r, c, by){
+  var i, d, rr, cc, p;
+  var pr = by === 'w' ? r+1 : r-1;
+  if (pr >= 0 && pr < 8){
+    if (c > 0 && board[pr][c-1] === by+'P') return true;
+    if (c < 7 && board[pr][c+1] === by+'P') return true;
   }
-  return out;
-}
-function isSquareAttacked(board, r, c, byColor){
-  for (var rr=0; rr<8; rr++){
-    for (var cc=0; cc<8; cc++){
-      var p = board[rr][cc];
-      if (p && colorOf(p) === byColor){
-        var atks = attacksFrom(board, rr, cc);
-        for (var i=0;i<atks.length;i++){
-          if (atks[i][0]===r && atks[i][1]===c) return true;
-        }
-      }
+  var kn = by+'N', kg = by+'K';
+  for (i=0;i<8;i++){
+    d = KNIGHT_OFFSETS[i]; rr = r+d[0]; cc = c+d[1];
+    if (rr>=0 && rr<8 && cc>=0 && cc<8 && board[rr][cc] === kn) return true;
+    d = KING_OFFSETS[i]; rr = r+d[0]; cc = c+d[1];
+    if (rr>=0 && rr<8 && cc>=0 && cc<8 && board[rr][cc] === kg) return true;
+  }
+  var q = by+'Q', b = by+'B', rk = by+'R';
+  for (i=0;i<4;i++){
+    d = DIAG[i]; rr = r+d[0]; cc = c+d[1];
+    while (rr>=0 && rr<8 && cc>=0 && cc<8){
+      p = board[rr][cc];
+      if (p){ if (p === b || p === q) return true; break; }
+      rr += d[0]; cc += d[1];
+    }
+    d = ORTH[i]; rr = r+d[0]; cc = c+d[1];
+    while (rr>=0 && rr<8 && cc>=0 && cc<8){
+      p = board[rr][cc];
+      if (p){ if (p === rk || p === q) return true; break; }
+      rr += d[0]; cc += d[1];
     }
   }
   return false;
 }
 function findKing(board, color){
+  var k = color+'K';
   for (var r=0;r<8;r++) for (var c=0;c<8;c++)
-    if (board[r][c] === color+'K') return [r,c];
+    if (board[r][c] === k) return [r,c];
   return null;
 }
 function isInCheck(board, color){
@@ -740,77 +737,85 @@ function isInCheck(board, color){
   if (!k) return false;
   return isSquareAttacked(board, k[0], k[1], opponent(color));
 }
-function pseudoMoves(state, r, c){
+
+// Pseudo-legal moves for the piece at r,c. With capturesOnly, quiet moves
+// and castling are skipped (queen promotions are kept) — used by quiescence.
+function pseudoMoves(state, r, c, capturesOnly){
   var board = state.board;
   var piece = board[r][c];
   if (!piece) return [];
-  var type = typeOf(piece), color = colorOf(piece);
-  var moves = [];
+  var type = piece[1], color = piece[0];
+  var moves = [], i, d, tr, tc, target;
+
   if (type === 'P'){
     var dir = color === 'w' ? -1 : 1;
     var startRow = color === 'w' ? 6 : 1;
     var lastRow = color === 'w' ? 0 : 7;
-    var nr = r+dir;
-    if (inBounds(nr,c) && !board[nr][c]){
-      pushPawnMove(moves, r, c, nr, c, lastRow, null);
-      if (r === startRow && !board[r+2*dir][c]){
-        moves.push({ from:[r,c], to:[r+2*dir,c], doubleStep:true });
+    tr = r+dir;
+    if (tr>=0 && tr<8 && !board[tr][c]){
+      if (tr === lastRow){
+        pushPawnMove(moves, r, c, tr, c, lastRow, null, capturesOnly);
+      } else if (!capturesOnly){
+        moves.push({ from:[r,c], to:[tr,c] });
+        if (r === startRow && !board[r+2*dir][c]){
+          moves.push({ from:[r,c], to:[r+2*dir,c], doubleStep:true });
+        }
       }
     }
-    [[dir,-1],[dir,1]].forEach(function(d){
-      var tr=r+d[0], tc=c+d[1];
-      if (!inBounds(tr,tc)) return;
-      var target = board[tr][tc];
-      if (target && colorOf(target) !== color){
-        pushPawnMove(moves, r, c, tr, tc, lastRow, target);
+    for (i=-1;i<=1;i+=2){
+      tc = c+i;
+      if (tr<0 || tr>7 || tc<0 || tc>7) continue;
+      target = board[tr][tc];
+      if (target && target[0] !== color){
+        pushPawnMove(moves, r, c, tr, tc, lastRow, target, false);
       } else if (!target && state.enPassant && state.enPassant[0]===tr && state.enPassant[1]===tc){
-        moves.push({ from:[r,c], to:[tr,tc], enPassant:true, capturedSquare:[r,tc] });
+        moves.push({ from:[r,c], to:[tr,tc], enPassant:true, capturedSquare:[r,tc], capture:true });
       }
-    });
+    }
   } else if (type === 'N' || type === 'K'){
     var offsets = type === 'N' ? KNIGHT_OFFSETS : KING_OFFSETS;
-    offsets.forEach(function(d){
-      var tr=r+d[0], tc=c+d[1];
-      if (!inBounds(tr,tc)) return;
-      var target = board[tr][tc];
-      if (!target || colorOf(target) !== color){
-        moves.push({ from:[r,c], to:[tr,tc], capture: !!(target && colorOf(target)!==color) });
-      }
-    });
-    if (type === 'K'){ addCastlingMoves(state, r, c, color, moves); }
-  } else if (SLIDE_DIRS[type]){
-    SLIDE_DIRS[type].forEach(function(d){
-      var nr2=r+d[0], nc2=c+d[1];
-      while (inBounds(nr2,nc2)){
-        var target = board[nr2][nc2];
+    for (i=0;i<8;i++){
+      d = offsets[i]; tr = r+d[0]; tc = c+d[1];
+      if (tr<0 || tr>7 || tc<0 || tc>7) continue;
+      target = board[tr][tc];
+      if (!target){ if (!capturesOnly) moves.push({ from:[r,c], to:[tr,tc] }); }
+      else if (target[0] !== color) moves.push({ from:[r,c], to:[tr,tc], capture:true });
+    }
+    if (type === 'K' && !capturesOnly) addCastlingMoves(state, r, c, color, moves);
+  } else {
+    var dirs = SLIDE_DIRS[type];
+    for (i=0;i<dirs.length;i++){
+      d = dirs[i]; tr = r+d[0]; tc = c+d[1];
+      while (tr>=0 && tr<8 && tc>=0 && tc<8){
+        target = board[tr][tc];
         if (!target){
-          moves.push({ from:[r,c], to:[nr2,nc2] });
+          if (!capturesOnly) moves.push({ from:[r,c], to:[tr,tc] });
         } else {
-          if (colorOf(target) !== color) moves.push({ from:[r,c], to:[nr2,nc2], capture:true });
+          if (target[0] !== color) moves.push({ from:[r,c], to:[tr,tc], capture:true });
           break;
         }
-        nr2+=d[0]; nc2+=d[1];
+        tr += d[0]; tc += d[1];
       }
-    });
+    }
   }
   return moves;
 }
-function pushPawnMove(moves, r, c, tr, tc, lastRow, captured){
+function pushPawnMove(moves, r, c, tr, tc, lastRow, captured, queenOnly){
   if (tr === lastRow){
-    ['Q','R','B','N'].forEach(function(promo){
-      moves.push({ from:[r,c], to:[tr,tc], promotion:promo, capture: !!captured });
-    });
+    var promos = queenOnly ? ['Q'] : ['Q','R','B','N'];
+    for (var i=0;i<promos.length;i++){
+      moves.push({ from:[r,c], to:[tr,tc], promotion:promos[i], capture: !!captured });
+    }
   } else {
     moves.push({ from:[r,c], to:[tr,tc], capture: !!captured });
   }
 }
 function addCastlingMoves(state, r, c, color, moves){
-  if (isInCheck(state.board, color)) return;
-  var rights = state.castling;
   var row = color === 'w' ? 7 : 0;
   if (r !== row || c !== 4) return;
-  var oppo = opponent(color);
-  var board = state.board;
+  var rights = state.castling, board = state.board, oppo = opponent(color);
+  if (!rights[color+'K'] && !rights[color+'Q']) return;
+  if (isSquareAttacked(board, row, 4, oppo)) return;
   if (rights[color+'K'] && !board[row][5] && !board[row][6] &&
       board[row][7] === color+'R' &&
       !isSquareAttacked(board,row,5,oppo) && !isSquareAttacked(board,row,6,oppo)){
@@ -826,11 +831,12 @@ function makeMove(state, move){
   var board = state.board;
   var from = move.from, to = move.to;
   var piece = board[from[0]][from[1]];
-  var color = colorOf(piece);
+  var color = piece[0];
   var captured = board[to[0]][to[1]];
+  var cr = state.castling;
   var record = {
     move: move, piece: piece, captured: captured,
-    prevCastling: Object.assign({}, state.castling),
+    prevCastling: { wK:cr.wK, wQ:cr.wQ, bK:cr.bK, bQ:cr.bQ },
     prevEnPassant: state.enPassant,
     enPassantCapturedPiece: null
   };
@@ -839,24 +845,22 @@ function makeMove(state, move){
     record.enPassantCapturedPiece = board[move.capturedSquare[0]][move.capturedSquare[1]];
     board[move.capturedSquare[0]][move.capturedSquare[1]] = null;
   }
-  var placed = piece;
-  if (move.promotion){ placed = color + move.promotion; }
-  board[to[0]][to[1]] = placed;
+  board[to[0]][to[1]] = move.promotion ? color + move.promotion : piece;
   if (move.castle){
     var row = from[0];
     if (move.castle === 'K'){ board[row][5] = board[row][7]; board[row][7] = null; }
     else { board[row][3] = board[row][0]; board[row][0] = null; }
   }
-  var t = typeOf(piece);
-  if (t === 'K'){ state.castling[color+'K'] = false; state.castling[color+'Q'] = false; }
-  if (t === 'R'){
-    if (from[0] === (color==='w'?7:0) && from[1] === 0) state.castling[color+'Q'] = false;
-    if (from[0] === (color==='w'?7:0) && from[1] === 7) state.castling[color+'K'] = false;
+  var t = piece[1], home = color === 'w' ? 7 : 0;
+  if (t === 'K'){ cr[color+'K'] = false; cr[color+'Q'] = false; }
+  if (t === 'R' && from[0] === home){
+    if (from[1] === 0) cr[color+'Q'] = false;
+    if (from[1] === 7) cr[color+'K'] = false;
   }
-  if (captured && typeOf(captured) === 'R'){
-    var capColor = colorOf(captured);
-    if (to[0] === (capColor==='w'?7:0) && to[1] === 0) state.castling[capColor+'Q'] = false;
-    if (to[0] === (capColor==='w'?7:0) && to[1] === 7) state.castling[capColor+'K'] = false;
+  if (captured && captured[1] === 'R'){
+    var capColor = captured[0], capHome = capColor === 'w' ? 7 : 0;
+    if (to[0] === capHome && to[1] === 0) cr[capColor+'Q'] = false;
+    if (to[0] === capHome && to[1] === 7) cr[capColor+'K'] = false;
   }
   state.enPassant = move.doubleStep ? [(from[0]+to[0])/2, from[1]] : null;
   state.turn = opponent(color);
@@ -869,7 +873,6 @@ function undoMove(state){
   var board = state.board;
   var move = record.move;
   var from = move.from, to = move.to;
-  var color = colorOf(record.piece);
   board[from[0]][from[1]] = record.piece;
   board[to[0]][to[1]] = record.captured || null;
   if (move.enPassant){
@@ -883,27 +886,41 @@ function undoMove(state){
   }
   state.castling = record.prevCastling;
   state.enPassant = record.prevEnPassant;
-  state.turn = color;
+  state.turn = record.piece[0];
 }
-function legalMoves(state, color){
-  var out = [];
-  var board = state.board;
+function filterLegal(state, color, capturesOnly){
+  var out = [], board = state.board;
+  var king = findKing(board, color);
+  if (!king) return out;
+  var opp = opponent(color);
   for (var r=0;r<8;r++){
     for (var c=0;c<8;c++){
       var p = board[r][c];
-      if (p && colorOf(p) === color){
-        var pmoves = pseudoMoves(state, r, c);
-        for (var i=0;i<pmoves.length;i++){
-          var mv = pmoves[i];
-          makeMove(state, mv);
-          var safe = !isInCheck(state.board, color);
-          undoMove(state);
-          if (safe) out.push(mv);
-        }
+      if (!p || p[0] !== color) continue;
+      var isKing = p[1] === 'K';
+      var pm = pseudoMoves(state, r, c, capturesOnly);
+      for (var i=0;i<pm.length;i++){
+        var mv = pm[i];
+        makeMove(state, mv);
+        var safe = isKing ? !isSquareAttacked(state.board, mv.to[0], mv.to[1], opp)
+                          : !isSquareAttacked(state.board, king[0], king[1], opp);
+        undoMove(state);
+        if (safe) out.push(mv);
       }
     }
   }
   return out;
+}
+function legalMoves(state, color){ return filterLegal(state, color, false); }
+function insufficientMaterial(board){
+  var minors = 0;
+  for (var r=0;r<8;r++) for (var c=0;c<8;c++){
+    var p = board[r][c];
+    if (!p || p[1] === 'K') continue;
+    if (p[1] === 'B' || p[1] === 'N') minors++;
+    else return false;
+  }
+  return minors <= 1;
 }
 function gameStatus(state){
   var color = state.turn;
@@ -911,91 +928,225 @@ function gameStatus(state){
   var inCheck = isInCheck(state.board, color);
   if (moves.length === 0){
     return inCheck ? { over:true, result: color==='w' ? 'black' : 'white', reason:'checkmate', moves:[] }
-                    : { over:true, result:'draw', reason:'stalemate', moves:[] };
+                   : { over:true, result:'draw', reason:'stalemate', moves:[] };
+  }
+  if (insufficientMaterial(state.board)){
+    return { over:true, result:'draw', reason:'insufficient', moves:[] };
   }
   return { over:false, inCheck: inCheck, moves: moves };
 }
 
-/* ---- Evaluation + search ---- */
+/* ---- Evaluation ---- */
 var PIECE_VALUE = { P:100, N:320, B:330, R:500, Q:900, K:0 };
-var PAWN_PST = [
-  [0,0,0,0,0,0,0,0],[50,50,50,50,50,50,50,50],[10,10,20,30,30,20,10,10],
-  [5,5,10,25,25,10,5,5],[0,0,0,20,20,0,0,0],[5,-5,-10,0,0,-10,-5,5],
-  [5,10,10,-20,-20,10,10,5],[0,0,0,0,0,0,0,0]
-];
-var KNIGHT_PST = [
-  [-50,-40,-30,-30,-30,-30,-40,-50],[-40,-20,0,0,0,0,-20,-40],
-  [-30,0,10,15,15,10,0,-30],[-30,5,15,20,20,15,5,-30],
-  [-30,0,15,20,20,15,0,-30],[-30,5,10,15,15,10,5,-30],
-  [-40,-20,0,5,5,0,-20,-40],[-50,-40,-30,-30,-30,-30,-40,-50]
-];
-function pstBonus(type, color, r, c){
-  var table = type === 'P' ? PAWN_PST : (type === 'N' ? KNIGHT_PST : null);
-  if (!table){
-    var cr = 3.5 - Math.abs(r-3.5), cc = 3.5 - Math.abs(c-3.5);
-    return (cr+cc) * 2;
-  }
-  var row = color === 'w' ? r : 7-r;
-  return table[row][c];
-}
+var PST = {
+  P: [[0,0,0,0,0,0,0,0],[50,50,50,50,50,50,50,50],[10,10,20,30,30,20,10,10],[5,5,10,25,25,10,5,5],
+      [0,0,0,20,20,0,0,0],[5,-5,-10,0,0,-10,-5,5],[5,10,10,-20,-20,10,10,5],[0,0,0,0,0,0,0,0]],
+  N: [[-50,-40,-30,-30,-30,-30,-40,-50],[-40,-20,0,0,0,0,-20,-40],[-30,0,10,15,15,10,0,-30],[-30,5,15,20,20,15,5,-30],
+      [-30,0,15,20,20,15,0,-30],[-30,5,10,15,15,10,5,-30],[-40,-20,0,5,5,0,-20,-40],[-50,-40,-30,-30,-30,-30,-40,-50]],
+  B: [[-20,-10,-10,-10,-10,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,10,10,5,0,-10],[-10,5,5,10,10,5,5,-10],
+      [-10,0,10,10,10,10,0,-10],[-10,10,10,10,10,10,10,-10],[-10,5,0,0,0,0,5,-10],[-20,-10,-10,-10,-10,-10,-10,-20]],
+  R: [[0,0,0,0,0,0,0,0],[5,10,10,10,10,10,10,5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],
+      [-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[0,0,0,5,5,0,0,0]],
+  Q: [[-20,-10,-10,-5,-5,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,5,5,5,0,-10],[-5,0,5,5,5,5,0,-5],
+      [0,0,5,5,5,5,0,-5],[-10,5,5,5,5,5,0,-10],[-10,0,5,0,0,0,0,-10],[-20,-10,-10,-5,-5,-10,-10,-20]],
+  K: [[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],
+      [-20,-30,-30,-40,-40,-30,-30,-20],[-10,-20,-20,-20,-20,-20,-20,-10],[20,20,0,0,0,0,20,20],[20,30,10,0,0,10,30,20]],
+  KE:[[-50,-40,-30,-20,-20,-30,-40,-50],[-30,-20,-10,0,0,-10,-20,-30],[-30,-10,20,30,30,20,-10,-30],[-30,-10,30,40,40,30,-10,-30],
+      [-30,-10,30,40,40,30,-10,-30],[-30,-10,20,30,30,20,-10,-30],[-30,-30,0,0,0,0,-30,-30],[-50,-30,-30,-30,-30,-30,-30,-50]]
+};
+var PASSED_BONUS = [0,10,15,25,40,65,100,0]; // by ranks advanced from home
+
 function evaluate(board, forColor){
-  var score = 0;
-  for (var r=0;r<8;r++){
-    for (var c=0;c<8;c++){
-      var p = board[r][c];
-      if (!p) continue;
-      var type = p[1], color = p[0];
-      var val = PIECE_VALUE[type] + pstBonus(type, color, r, c);
-      score += (color === forColor) ? val : -val;
+  var mat = { w:0, b:0 }, npm = { w:0, b:0 }, pos = { w:0, b:0 };
+  var bishops = { w:0, b:0 }, queens = 0;
+  var pawnFiles = { w:[0,0,0,0,0,0,0,0], b:[0,0,0,0,0,0,0,0] };
+  var kings = { w:null, b:null };
+  var r, c, p, col, t;
+  for (r=0;r<8;r++) for (c=0;c<8;c++){
+    p = board[r][c];
+    if (!p) continue;
+    col = p[0]; t = p[1];
+    if (t === 'K'){ kings[col] = [r,c]; continue; }
+    mat[col] += PIECE_VALUE[t];
+    if (t !== 'P') npm[col] += PIECE_VALUE[t];
+    if (t === 'B') bishops[col]++;
+    if (t === 'Q') queens++;
+    if (t === 'P') pawnFiles[col][c]++;
+    pos[col] += PST[t][col === 'w' ? r : 7-r][c];
+  }
+  var endgame = queens === 0 || (npm.w + npm.b) <= 2600;
+  var score = { w: mat.w + pos.w, b: mat.b + pos.b };
+  ['w','b'].forEach(function(s){
+    if (kings[s]) score[s] += PST[endgame ? 'KE' : 'K'][s === 'w' ? kings[s][0] : 7-kings[s][0]][kings[s][1]];
+    if (bishops[s] >= 2) score[s] += 30;
+    for (var f=0; f<8; f++) if (pawnFiles[s][f] > 1) score[s] -= 12 * (pawnFiles[s][f]-1);
+  });
+  // passed pawns: no enemy pawn ahead on this or an adjacent file
+  for (r=0;r<8;r++) for (c=0;c<8;c++){
+    p = board[r][c];
+    if (!p || p[1] !== 'P') continue;
+    col = p[0];
+    var enemy = col === 'w' ? 'bP' : 'wP', dir = col === 'w' ? -1 : 1, passed = true;
+    for (var rr = r+dir; rr>=0 && rr<8 && passed; rr+=dir){
+      for (var cc = c-1; cc <= c+1; cc++){
+        if (cc>=0 && cc<8 && board[rr][cc] === enemy){ passed = false; break; }
+      }
+    }
+    if (passed) score[col] += PASSED_BONUS[col === 'w' ? 6-r+1 : r] * (endgame ? 1.5 : 1);
+  }
+  // mop-up: when well ahead in an endgame, herd the enemy king to the edge
+  if (endgame && kings.w && kings.b){
+    var lead = (mat.w) - (mat.b);
+    if (Math.abs(lead) >= 300){
+      var win = lead > 0 ? 'w' : 'b', lose = lead > 0 ? 'b' : 'w';
+      var lk = kings[lose], wk = kings[win];
+      var centerDist = Math.max(3 - lk[0], lk[0] - 4) + Math.max(3 - lk[1], lk[1] - 4);
+      var kingDist = Math.abs(lk[0]-wk[0]) + Math.abs(lk[1]-wk[1]);
+      score[win] += 10*centerDist + 4*(14 - kingDist);
     }
   }
-  return score;
+  var diff = score.w - score.b;
+  return forColor === 'w' ? diff : -diff;
 }
-function orderMoves(moves){
-  return moves.slice().sort(function(a,b){
-    var av = a.capture || a.enPassant ? 1 : 0;
-    var bv = b.capture || b.enPassant ? 1 : 0;
-    return bv - av;
-  });
+
+/* ---- Search: iterative deepening negamax, alpha-beta, quiescence ---- */
+var MATE = 100000;
+var ORDER_VAL = { P:1, N:3, B:3, R:5, Q:9, K:10 };
+var SEARCH = { nodes:0, deadline:0, aborted:false, killers:[] };
+
+function sameMove(a, b){
+  return a && b && a.from[0]===b.from[0] && a.from[1]===b.from[1] &&
+         a.to[0]===b.to[0] && a.to[1]===b.to[1] && a.promotion===b.promotion;
 }
-function negamax(state, depth, alpha, beta, color){
-  var status = gameStatus(state);
-  if (status.over){
-    if (status.reason === 'stalemate') return 0;
-    return -100000 - depth;
+function orderMoves(board, moves, ply){
+  var killers = SEARCH.killers[ply] || [];
+  var scored = [];
+  for (var i=0;i<moves.length;i++){
+    var m = moves[i], s = 0;
+    if (m.capture){
+      var victim = m.enPassant ? 'P' : board[m.to[0]][m.to[1]][1];
+      s = 10000 + ORDER_VAL[victim]*10 - ORDER_VAL[board[m.from[0]][m.from[1]][1]];
+    }
+    if (m.promotion) s += m.promotion === 'Q' ? 9000 : -100;
+    else if (!m.capture && (sameMove(m, killers[0]) || sameMove(m, killers[1]))) s = 8000;
+    scored.push({ m:m, s:s });
   }
-  if (depth === 0) return evaluate(state.board, color);
-  var moves = orderMoves(status.moves);
-  var best = -Infinity;
+  scored.sort(function(a,b){ return b.s - a.s; });
+  return scored.map(function(x){ return x.m; });
+}
+function timeUp(){
+  if ((++SEARCH.nodes & 1023) === 0 && Date.now() > SEARCH.deadline) SEARCH.aborted = true;
+  return SEARCH.aborted;
+}
+function quiesce(state, alpha, beta, color, ply, qd){
+  if (timeUp()) return 0;
+  var board = state.board, inCheck = isInCheck(board, color), moves, best;
+  if (inCheck){
+    moves = legalMoves(state, color);
+    if (!moves.length) return -MATE + ply;
+    if (qd >= 6) return evaluate(board, color);
+    best = -Infinity;
+  } else {
+    var stand = evaluate(board, color);
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    if (qd >= 8) return stand;
+    moves = filterLegal(state, color, true);
+    best = stand;
+  }
+  moves = orderMoves(board, moves, ply);
+  var opp = opponent(color);
   for (var i=0;i<moves.length;i++){
     makeMove(state, moves[i]);
-    var score = -negamax(state, depth-1, -beta, -alpha, opponent(color));
+    var score = -quiesce(state, -beta, -alpha, opp, ply+1, qd+1);
     undoMove(state);
+    if (SEARCH.aborted) return 0;
     if (score > best) best = score;
-    if (best > alpha) alpha = best;
+    if (score > alpha) alpha = score;
     if (alpha >= beta) break;
   }
   return best;
 }
-function chooseAiMove(state, depth, margin){
-  if (margin === undefined) margin = 15;
-  var color = state.turn;
-  var status = gameStatus(state);
-  if (status.over) return null;
-  var moves = orderMoves(status.moves);
-  var best = -Infinity, alpha = -Infinity, beta = Infinity;
-  var scored = [];
+function negamax(state, depth, alpha, beta, color, ply){
+  if (timeUp()) return 0;
+  var board = state.board;
+  var inCheck = isInCheck(board, color);
+  if (inCheck && ply < 16) depth++;
+  if (depth <= 0) return quiesce(state, alpha, beta, color, ply, 0);
+  var moves = legalMoves(state, color);
+  if (!moves.length) return inCheck ? -MATE + ply : 0;
+  if (insufficientMaterial(board)) return 0;
+  moves = orderMoves(board, moves, ply);
+  var best = -Infinity, opp = opponent(color);
   for (var i=0;i<moves.length;i++){
-    makeMove(state, moves[i]);
-    var score = -negamax(state, depth-1, -beta, -alpha, opponent(color));
+    var m = moves[i];
+    makeMove(state, m);
+    var score = -negamax(state, depth-1, -beta, -alpha, opp, ply+1);
     undoMove(state);
-    scored.push({ move: moves[i], score: score });
+    if (SEARCH.aborted) return 0;
     if (score > best) best = score;
-    if (best > alpha) alpha = best;
+    if (score > alpha) alpha = score;
+    if (alpha >= beta){
+      if (!m.capture){
+        var k = SEARCH.killers[ply] || (SEARCH.killers[ply] = []);
+        if (!sameMove(k[0], m)){ k[1] = k[0]; k[0] = m; }
+      }
+      break;
+    }
   }
-  var top = scored.filter(function(s){ return s.score >= best - margin; });
+  return best;
+}
+// Returns a move whose score is within `margin` centipawns of the best found
+// at the deepest fully completed iteration (bigger margin = sloppier play).
+function searchRoot(state, maxDepth, timeMs, margin){
+  var color = state.turn, opp = opponent(color);
+  var root = legalMoves(state, color);
+  if (!root.length) return null;
+  if (root.length === 1) return root[0];
+  SEARCH.nodes = 0; SEARCH.aborted = false; SEARCH.killers = [];
+  SEARCH.deadline = Date.now() + timeMs;
+  root = orderMoves(state.board, root, 0);
+  var completed = null, completedBest = -Infinity;
+  for (var depth=1; depth<=maxDepth; depth++){
+    var scored = [], best = -Infinity;
+    for (var i=0;i<root.length;i++){
+      var floor = best === -Infinity ? -Infinity : best - margin - 1;
+      makeMove(state, root[i]);
+      var s = -negamax(state, depth-1, -Infinity, -floor, opp, 1);
+      undoMove(state);
+      if (SEARCH.aborted) break;
+      scored.push({ move: root[i], score: s });
+      if (s > best) best = s;
+    }
+    if (SEARCH.aborted) break;
+    completed = scored; completedBest = best;
+    scored.sort(function(a,b){ return b.score - a.score; });
+    root = scored.map(function(x){ return x.move; });
+    if (best >= MATE - 200 || best <= -MATE + 200) break;
+  }
+  if (!completed) return root[0];
+  var top = completed.filter(function(s){ return s.score >= completedBest - margin; });
   return top[Math.floor(Math.random()*top.length)].move;
 }
+
+// Each opponent is a recipe: how often it plays an unthinking move (and
+// whether that move at least grabs material), then how deep, how long and
+// how loosely it searches the rest of the time.
+function chooseMove(state, bot){
+  var moves = legalMoves(state, state.turn);
+  if (!moves.length) return null;
+  if (bot.randomChance && Math.random() < bot.randomChance){
+    if (bot.grabChance && Math.random() < bot.grabChance){
+      var caps = moves.filter(function(m){ return m.capture; });
+      if (caps.length) return caps[Math.floor(Math.random()*caps.length)];
+    }
+    return moves[Math.floor(Math.random()*moves.length)];
+  }
+  return searchRoot(state, bot.depth, bot.timeMs, bot.margin);
+}
+
+</script>
+<script>
 
 /* ===================================================================
    NOTATION
@@ -1040,25 +1191,42 @@ function sanForMove(board, move, sideLegalMoves){
     wK:'♚', wQ:'♛', wR:'♜', wB:'♝', wN:'♞', wP:'♟',
     bK:'♚', bQ:'♛', bR:'♜', bB:'♝', bN:'♞', bP:'♟'
   };
-  var QUIPS_AI_CAPTURE = ["A calculated cruelty.","The house does not blink.","Taken, without ceremony.","One less piece to mourn."];
-  var QUIPS_AI_CHECK = ["A gentle warning.","The king should look up.","Careful, now."];
-  var QUIPS_HUMAN_CAPTURE = ["Nicely taken.","The house feels that one.","A point for the room."];
-  var QUIPS_HUMAN_CHECK = ["The house sits up straighter.","Well played — for now."];
+  var QUIPS_HUMAN_CAPTURE = ["Nicely taken.","{name} felt that one.","A point for the room."];
+  var QUIPS_HUMAN_CHECK = ["{name} sits up straighter.","Well played — for now."];
 
-  // Four opponents, each an honest difficulty step: deeper search plus a
-  // tighter tolerance for "good enough" moves (the margin, in centipawns,
-  // within which the bot will still gamble on a move other than its best).
+  // Five bosses. Elo figures are design targets, not official ratings: each
+  // step mixes in fewer careless moves and searches deeper and longer.
+  // randomChance/grabChance: how often it plays without thinking (and whether
+  // that move at least grabs material); depth/timeMs: search limits;
+  // margin: centipawns within which it will gamble on a move other than its best.
   var BOTS = [
-    { id:'understudy',  name:'The Understudy',  pips:1, depth:1, margin:150,
-      blurb:"Barely off-book. Happy to hand you a piece." },
-    { id:'stagehand',   name:'The Stagehand',   pips:2, depth:2, margin:60,
-      blurb:"Competent, occasionally distracted by the wings." },
-    { id:'director',    name:'The Director',    pips:3, depth:3, margin:20,
-      blurb:"Sees a move ahead of you, most nights." },
-    { id:'thehouse',    name:'The House',       pips:4, depth:4, margin:4,
-      blurb:"Rarely loses. Rarely needs to try twice." }
+    { id:'mandan', level:1, name:'Mandan Suneesh', elo:'300',
+      randomChance:.40, grabChance:.7, depth:1, timeMs:1000, margin:150,
+      blurb:"Knows how the pieces move. Not always why. Hangs pieces, grabs yours.",
+      capture:["Mandan grabs it and looks surprised.","Even a stopped clock…"],
+      check:["Mandan checks — possibly on purpose."] },
+    { id:'ojes', level:2, name:'Ojes', elo:'700',
+      randomChance:.12, grabChance:.8, depth:2, timeMs:1500, margin:60,
+      blurb:"Rarely leaves a piece hanging, and never misses yours. Still blind to deeper tactics.",
+      capture:["Ojes pockets it with a grin.","Ojes never says no to a free piece."],
+      check:["Ojes pokes at your king."] },
+    { id:'rageem', level:3, name:'Rageem', elo:'1200',
+      randomChance:.04, depth:3, timeMs:2000, margin:30,
+      blurb:"A real club player. Punishes loose pieces, sees simple tactics.",
+      capture:["Rageem saw that coming.","Taken cleanly."],
+      check:["Rageem tightens the net.","Check — Rageem is warming up."] },
+    { id:'muthu', level:4, name:'Muthu', elo:'1500',
+      depth:4, timeMs:1500, margin:10,
+      blurb:"Calculates every capture to the end. Mistakes get punished.",
+      capture:["Muthu doesn't blink.","A calculated cruelty.","Muthu collects his dues."],
+      check:["Muthu has been planning this.","The king should look up."] },
+    { id:'house', level:5, name:'The House', elo:'1800', final:true,
+      depth:12, timeMs:3000, margin:0,
+      blurb:"Thinks as deep as time allows and never plays a careless move. Beat this one and you've beaten the game.",
+      capture:["The house always collects.","Taken, without ceremony.","One less piece to mourn."],
+      check:["The house leans in.","A gentle warning."] }
   ];
-  var DEFAULT_BOT_ID = 'director';
+  var DEFAULT_BOT_ID = 'rageem';
   function findBot(id){
     for (var i=0;i<BOTS.length;i++) if (BOTS[i].id === id) return BOTS[i];
     return null;
@@ -1069,11 +1237,11 @@ function sanForMove(board, move, sideLegalMoves){
   function saveBotPref(id){
     try{ localStorage.setItem(BOT_STORAGE_KEY, id); } catch(e){}
   }
-  function pipsHtml(n){
-    var out = '';
-    for (var i=1;i<=4;i++) out += i<=n ? '♦' : '<span class="dim">♦</span>';
-    return out;
+  function rankLabel(bot){
+    return (bot.final ? 'Final boss' : 'Level ' + bot.level) + ' · ' + bot.elo + ' Elo';
   }
+  function fill(text){ return text.replace('{name}', currentBot.name); }
+  function pickOne(list){ return list[Math.floor(Math.random()*list.length)]; }
 
   var hadBotPref = !!loadBotPref();
   var currentBot = loadBotPref() || findBot(DEFAULT_BOT_ID);
@@ -1190,9 +1358,9 @@ function sanForMove(board, move, sideLegalMoves){
     statusLineEl.classList.toggle('turn-b', state.turn === 'b');
     statusLineEl.classList.toggle('in-check', !!status.inCheck && !status.over);
     if (aiThinking){
-      statusTextEl.textContent = 'The house is contemplating…';
+      statusTextEl.textContent = currentBot.name + ' is thinking…';
     } else if (status.over){
-      statusTextEl.textContent = status.reason === 'stalemate' ? 'Stalemate' : 'Checkmate';
+      statusTextEl.textContent = status.reason === 'checkmate' ? 'Checkmate' : (status.reason === 'stalemate' ? 'Stalemate' : 'Draw');
     } else if (status.inCheck){
       statusTextEl.textContent = (state.turn === 'w' ? 'White' : 'Black') + ' is in check';
     } else {
@@ -1289,11 +1457,9 @@ function sanForMove(board, move, sideLegalMoves){
     render([move.to]);
 
     if (wasCapture){
-      var quips = byHuman ? QUIPS_HUMAN_CAPTURE : QUIPS_AI_CAPTURE;
-      showQuip(quips[Math.floor(Math.random()*quips.length)]);
+      showQuip(fill(pickOne(byHuman ? QUIPS_HUMAN_CAPTURE : currentBot.capture)));
     } else if (status.inCheck && !status.over){
-      var quips2 = byHuman ? QUIPS_HUMAN_CHECK : QUIPS_AI_CHECK;
-      showQuip(quips2[Math.floor(Math.random()*quips2.length)]);
+      showQuip(fill(pickOne(byHuman ? QUIPS_HUMAN_CHECK : currentBot.check)));
     }
 
     persist();
@@ -1307,29 +1473,80 @@ function sanForMove(board, move, sideLegalMoves){
     }
   }
 
+  // The search runs in a Web Worker built from the #engine script, so the
+  // stronger bosses can think for seconds without freezing the page. Each
+  // request carries a token; cancelAi() bumps it so a stale reply is ignored.
+  var aiToken = 0, aiWorker = null, workerBroken = false;
+  function getWorker(){
+    if (aiWorker || workerBroken) return aiWorker;
+    try{
+      var src = document.getElementById('engine').textContent +
+        '\nself.onmessage = function(e){ var d = e.data; self.postMessage({ token: d.token, move: chooseMove(d.state, d.bot) }); };';
+      aiWorker = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
+    } catch(e){
+      workerBroken = true;
+      aiWorker = null;
+    }
+    return aiWorker;
+  }
+  function cancelAi(){
+    aiToken++;
+    aiThinking = false;
+    if (aiWorker){ aiWorker.terminate(); aiWorker = null; }
+  }
+
   function aiTurn(){
     aiThinking = true;
     renderStatus();
-    var delay = 480 + Math.random()*520;
-    setTimeout(function(){
-      var move = chooseAiMove(state, currentBot.depth, currentBot.margin);
-      aiThinking = false;
-      if (!move){ renderStatus(); return; }
-      applyMove(move, false);
-    }, delay);
+    var token = ++aiToken, started = Date.now(), bot = currentBot;
+    var snapshot = {
+      board: state.board.map(function(row){ return row.slice(); }),
+      turn: state.turn,
+      castling: Object.assign({}, state.castling),
+      enPassant: state.enPassant,
+      history: []
+    };
+    function finish(raw){
+      if (token !== aiToken) return;
+      var wait = Math.max(0, 450 + Math.random()*400 - (Date.now() - started));
+      setTimeout(function(){
+        if (token !== aiToken) return;
+        aiThinking = false;
+        var move = raw && status.moves.filter(function(m){ return sameMove(m, raw); })[0];
+        if (!move){ renderStatus(); return; }
+        applyMove(move, false);
+      }, wait);
+    }
+    var w = getWorker();
+    if (w){
+      w.onmessage = function(e){ if (e.data.token === token) finish(e.data.move); };
+      w.onerror = function(e){
+        e.preventDefault();
+        workerBroken = true;
+        aiWorker = null;
+        finish(chooseMove(snapshot, bot));
+      };
+      w.postMessage({ token: token, state: snapshot, bot: bot });
+    } else {
+      setTimeout(function(){ finish(chooseMove(snapshot, bot)); }, 30);
+    }
   }
 
   function endGame(){
     var title, sub;
     if (status.reason === 'stalemate'){
       title = 'Stalemate';
-      sub = 'No moves remain for either side. A draw, and the house shrugs.';
+      sub = 'No legal moves, but no check either. A draw.';
+    } else if (status.reason === 'insufficient'){
+      title = 'Draw';
+      sub = 'Not enough material left for anyone to force checkmate.';
     } else if (status.result === 'white'){
       title = 'Checkmate';
-      sub = 'You have bested ' + currentBot.name + '. Word will get around.';
+      sub = currentBot.final ? 'You have beaten The House. Nobody will believe you.'
+                             : 'You have bested ' + currentBot.name + '. Word will get around.';
     } else {
       title = 'Checkmate';
-      sub = currentBot.name + ' prevails, as the house usually does.';
+      sub = currentBot.name + ' wins this one. Take the rematch?';
     }
     endTitleEl.textContent = title;
     endSubEl.textContent = sub;
@@ -1339,10 +1556,10 @@ function sanForMove(board, move, sideLegalMoves){
   }
 
   function newGame(){
+    cancelAi();
     state = newState();
     selected = null;
     status = gameStatus(state);
-    aiThinking = false;
     lastMove = null;
     endPanelEl.classList.remove('show');
     persist();
@@ -1397,18 +1614,18 @@ function sanForMove(board, move, sideLegalMoves){
 
   function renderOpponentTag(){
     opponentNameEl.textContent = currentBot.name;
-    opponentPipsEl.innerHTML = pipsHtml(currentBot.pips);
+    opponentPipsEl.textContent = rankLabel(currentBot);
   }
 
   function buildBotGrid(){
     botGridEl.innerHTML = '';
     BOTS.forEach(function(bot){
       var card = document.createElement('button');
-      card.className = 'bot-card' + (bot.id === currentBot.id ? ' current' : '');
+      card.className = 'bot-card' + (bot.id === currentBot.id ? ' current' : '') + (bot.final ? ' final' : '');
       card.type = 'button';
       var label = bot.name + (bot.id === currentBot.id ? ' (current)' : '');
       card.innerHTML =
-        '<div class="bot-name"><span>'+label+'</span><span class="bot-pips">'+pipsHtml(bot.pips)+'</span></div>' +
+        '<div class="bot-name"><span>'+label+'</span><span class="bot-pips">'+rankLabel(bot)+'</span></div>' +
         '<div class="bot-blurb">'+bot.blurb+'</div>';
       card.addEventListener('click', function(){
         currentBot = bot;
