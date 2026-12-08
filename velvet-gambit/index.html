@@ -210,6 +210,24 @@
     border-radius:3px;
     overflow:hidden;
     box-shadow:0 0 0 1px var(--walnut-deep);
+    position:relative;
+  }
+  .board-arrows{
+    position:absolute; inset:0;
+    width:100%; height:100%;
+    pointer-events:none;
+    z-index:3;
+  }
+  .rv-badge{
+    position:absolute; top:2px; right:2px;
+    min-width:17px; height:17px; padding:0 3px;
+    border-radius:9px;
+    font:700 10px/17px 'Space Mono', monospace;
+    text-align:center;
+    color:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.5);
+    z-index:4;
+    pointer-events:none;
   }
   .sq{
     position:relative;
@@ -300,6 +318,119 @@
   .ledger-row .num{ color:#8a6a3c; text-align:right; }
   .ledger-empty{ text-align:center; color:#8a6a3c; font-style:italic; font-family:'EB Garamond',serif; font-size:12px; padding:16px 8px; }
 
+  /* ---------------- Game review ---------------- */
+  .review[hidden], #rvBody[hidden], .ledger[hidden]{ display:none; }
+  .review{
+    width:340px;
+    max-width:100%;
+    align-self:stretch;
+    background:linear-gradient(180deg,#21160f,#170f0a);
+    border:1px solid var(--gold-dim);
+    border-radius:8px;
+    padding:14px 14px 16px;
+    color:var(--ink);
+    font-size:14px;
+    max-height:640px;
+    overflow-y:auto;
+    box-shadow:0 18px 34px -16px rgba(0,0,0,.6);
+  }
+  .rv-head{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .rv-head h2{ font-size:15px; letter-spacing:.08em; color:var(--gold-bright); }
+  .rv-link{
+    background:none; border:none; cursor:pointer;
+    font-family:'EB Garamond',serif; font-size:13px; font-style:italic;
+    color:var(--ink-dim); text-decoration:underline; text-underline-offset:3px;
+  }
+  .rv-link:hover{ color:var(--gold-bright); }
+  .rv-progress-label{ font-style:italic; color:var(--ink-dim); font-size:13px; margin-bottom:8px; }
+  .rv-bar{ height:6px; border-radius:3px; background:#2e2117; overflow:hidden; }
+  .rv-bar span{ display:block; height:100%; width:0; background:linear-gradient(90deg,var(--gold-dim),var(--gold-bright)); transition:width .2s ease; }
+  .rv-acc{ display:grid; grid-template-columns:1fr auto 1fr; align-items:end; gap:8px; margin-bottom:12px; text-align:center; }
+  .rv-acc-side{ display:flex; flex-direction:column; gap:2px; }
+  .rv-acc-name{ font-family:'Cinzel',serif; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-faint); }
+  .rv-acc-num{ font-family:'Space Mono',monospace; font-size:24px; font-weight:700; color:var(--gold-bright); font-variant-numeric:tabular-nums; }
+  .rv-acc-mid{ font-style:italic; font-size:12px; color:var(--ink-faint); padding-bottom:6px; }
+  .rv-coach{
+    border-left:2px solid var(--gold);
+    padding:6px 0 6px 10px;
+    margin-bottom:12px;
+    font-size:14px; line-height:1.45;
+    color:var(--ink);
+  }
+  .rv-coach strong{ color:var(--gold-bright); font-weight:600; }
+  .rv-graph{ display:block; width:100%; height:64px; border-radius:4px; background:#0f0a07; cursor:pointer; margin-bottom:10px; }
+  .rv-card{
+    background:rgba(236,223,192,.05);
+    border:1px solid var(--panel-line);
+    border-radius:6px;
+    padding:10px 12px;
+    min-height:86px;
+    line-height:1.45;
+  }
+  .rv-card-top{ display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
+  .rv-card-move{ font-family:'Space Mono',monospace; font-weight:700; font-size:14px; }
+  .rv-card-grade{ font-family:'Cinzel',serif; font-size:12px; letter-spacing:.04em; }
+  .rv-card-eval{ margin-left:auto; font-family:'Space Mono',monospace; font-size:11px; color:var(--ink-faint); }
+  .rv-card p{ margin:0; font-size:14px; color:var(--ink-dim); }
+  .rv-card p strong{ color:var(--ink); font-family:'Space Mono',monospace; font-size:13px; font-weight:700; }
+  .rv-card-actions{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .rv-btn{
+    font-family:'Cinzel',serif; font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--gold-bright); background:#241811;
+    border:1px solid var(--gold-dim); border-radius:4px;
+    padding:7px 10px; cursor:pointer;
+  }
+  .rv-btn:hover{ border-color:var(--gold); }
+  .rv-btn.primary{ background:linear-gradient(180deg,var(--gold-bright),var(--gold)); color:#241811; border-color:transparent; }
+  .rv-pip{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:20px; height:20px; padding:0 4px; border-radius:10px;
+    font:700 10.5px/1 'Space Mono',monospace; color:#fff;
+  }
+  .rv-nav{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0 4px; }
+  .rv-nav button{
+    background:#241811; border:1px solid var(--panel-line); border-radius:4px;
+    color:var(--gold-bright); padding:6px 0; cursor:pointer; font-size:13px;
+  }
+  .rv-nav button:hover{ border-color:var(--gold-dim); }
+  .review button:focus-visible{ outline:2px solid var(--gold-bright); outline-offset:2px; }
+  .rv-label{
+    margin:14px 0 6px;
+    font-family:'Cinzel',serif; font-size:10px; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  .rv-keys{ display:flex; flex-direction:column; gap:6px; }
+  .rv-key{
+    display:flex; align-items:center; gap:8px; text-align:left;
+    background:rgba(236,223,192,.04); border:1px solid var(--panel-line); border-radius:5px;
+    padding:6px 8px; cursor:pointer; color:var(--ink); font:inherit; font-size:13px;
+  }
+  .rv-key:hover{ border-color:var(--gold-dim); }
+  .rv-key .mv{ font-family:'Space Mono',monospace; font-weight:700; font-size:12px; white-space:nowrap; }
+  .rv-key .why{ color:var(--ink-dim); font-size:12.5px; }
+  .rv-empty{ font-style:italic; font-size:13px; color:var(--ink-faint); }
+  .rv-grades{ width:100%; border-collapse:collapse; font-size:13px; }
+  .rv-grades th{ font-family:'Cinzel',serif; font-size:9.5px; letter-spacing:.08em; font-weight:500; color:var(--ink-faint); text-align:right; padding:0 4px 4px; }
+  .rv-grades th:first-child{ text-align:left; }
+  .rv-grades td{ padding:3px 4px; border-top:1px solid rgba(64,48,31,.6); }
+  .rv-grades td.n{ text-align:right; font-family:'Space Mono',monospace; font-variant-numeric:tabular-nums; }
+  .rv-grades td.g{ display:flex; align-items:center; gap:7px; }
+  .rv-phase{ display:grid; grid-template-columns:86px 1fr 38px; align-items:center; gap:8px; font-size:13px; margin-bottom:5px; }
+  .rv-phase .track{ height:6px; border-radius:3px; background:#2e2117; overflow:hidden; }
+  .rv-phase .track span{ display:block; height:100%; background:var(--gold); }
+  .rv-phase .v{ text-align:right; font-family:'Space Mono',monospace; font-size:12px; color:var(--ink-dim); }
+  .rv-moves{ display:grid; grid-template-columns:26px 1fr 1fr; gap:2px 4px; font-family:'Space Mono',monospace; font-size:12px; max-height:190px; overflow-y:auto; align-content:start; position:relative; }
+  .rv-moves .num{ color:var(--ink-faint); text-align:right; padding:3px 0; }
+  .rv-mv{
+    display:flex; align-items:center; gap:5px;
+    background:none; border:1px solid transparent; border-radius:3px;
+    color:var(--ink); font:inherit; padding:2px 4px; cursor:pointer; text-align:left;
+  }
+  .rv-mv:hover{ border-color:var(--panel-line); }
+  .rv-mv.on{ background:rgba(201,162,75,.16); border-color:var(--gold-dim); }
+  .rv-mv .rv-pip{ min-width:16px; height:16px; font-size:9px; padding:0 3px; }
+  @media (max-width:760px){ .review{ width:100%; max-height:none; } }
+
   /* ---------------- Toolbar ---------------- */
   .toolbar{
     display:flex; align-items:center; justify-content:center;
@@ -321,6 +452,7 @@
   }
   .toolbar button:hover{ border-color:var(--gold); box-shadow:0 0 14px rgba(201,162,75,.28); }
   .toolbar button:active{ transform:translateY(1px); }
+  .toolbar button:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; border-color:var(--gold-dim); }
   .toolbar button:focus-visible{ outline:2px solid var(--gold-bright); outline-offset:2px; }
 
   .hint-line{
@@ -393,6 +525,13 @@
     box-shadow:0 10px 24px -10px rgba(243,212,136,.5);
   }
   .end-panel button:hover{ filter:brightness(1.08); }
+  .end-actions{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .end-panel button.secondary{
+    background:transparent;
+    color:var(--gold-bright);
+    border:1px solid var(--gold-dim);
+    box-shadow:none;
+  }
 
   /* ---------------- Promotion modal ---------------- */
   .promo-modal{
@@ -581,17 +720,53 @@
       </div>
     </div>
 
-    <div class="ledger">
+    <div class="ledger" id="ledger">
       <h2>The Record</h2>
       <div class="ledger-body" id="ledgerBody">
         <div class="ledger-empty">No moves yet. Make the first one.</div>
       </div>
     </div>
+
+    <section class="review" id="reviewPanel" hidden aria-label="Game review">
+      <div class="rv-head">
+        <h2>Game Review</h2>
+        <button type="button" class="rv-link" id="reviewClose">Back to game</button>
+      </div>
+      <div class="rv-progress" id="rvProgress">
+        <div class="rv-progress-label" id="rvProgressLabel">Analyzing your game…</div>
+        <div class="rv-bar"><span id="rvBarFill"></span></div>
+      </div>
+      <div id="rvBody" hidden>
+        <div class="rv-acc">
+          <div class="rv-acc-side"><span class="rv-acc-name">You</span><span class="rv-acc-num" id="rvAccYou">–</span></div>
+          <div class="rv-acc-mid">accuracy</div>
+          <div class="rv-acc-side"><span class="rv-acc-name" id="rvBotName">Opponent</span><span class="rv-acc-num" id="rvAccBot">–</span></div>
+        </div>
+        <div class="rv-coach" id="rvCoach"></div>
+        <svg class="rv-graph" id="rvGraph" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="Evaluation graph — click to jump to a move"></svg>
+        <div class="rv-card" id="rvCard" aria-live="polite"></div>
+        <div class="rv-nav">
+          <button type="button" id="rvFirst" title="Start (Home)">⏮</button>
+          <button type="button" id="rvPrev" title="Previous move (←)">◀</button>
+          <button type="button" id="rvNext" title="Next move (→)">▶</button>
+          <button type="button" id="rvLast" title="End (End)">⏭</button>
+        </div>
+        <div class="rv-label">Turning points</div>
+        <div class="rv-keys" id="rvKeys"></div>
+        <div class="rv-label">How your moves graded</div>
+        <table class="rv-grades" id="rvGrades"></table>
+        <div class="rv-label">Accuracy by phase</div>
+        <div class="rv-phases" id="rvPhases"></div>
+        <div class="rv-label">Moves</div>
+        <div class="rv-moves" id="rvMoves"></div>
+      </div>
+    </section>
   </div>
 
   <div class="toolbar">
     <button id="newGameBtn">♟ New Game</button>
     <button id="undoBtn">⤺ Undo</button>
+    <button id="reviewBtn">🔍 Review</button>
     <button id="opponentBtn">🎭 Opponent</button>
     <button id="bossBtn">🙈 Boss Key</button>
   </div>
@@ -607,7 +782,10 @@
 <div class="end-panel" id="endPanel">
   <h2 id="endTitle">Checkmate</h2>
   <p id="endSub">The house prevails.</p>
-  <button id="endNewGameBtn">Raise the Curtain Again</button>
+  <div class="end-actions">
+    <button id="endReviewBtn">Review the Game</button>
+    <button id="endNewGameBtn" class="secondary">Raise the Curtain Again</button>
+  </div>
 </div>
 
 <div class="promo-modal" id="promoModal">
@@ -1129,6 +1307,77 @@ function searchRoot(state, maxDepth, timeMs, margin){
   return top[Math.floor(Math.random()*top.length)].move;
 }
 
+// Game review: for one position, find the engine's best move and score it,
+// and score the move actually played, both at the same completed depth and
+// from the mover's point of view. Depth 1 always completes; deeper
+// iterations run until timeMs is spent.
+function scoreMoveAtDepth(state, move, depth){
+  var opp = opponent(state.turn);
+  makeMove(state, move);
+  var s = -negamax(state, depth-1, -Infinity, Infinity, opp, 1);
+  undoMove(state);
+  return s;
+}
+function analyzePly(state, played, timeMs){
+  var color = state.turn, opp = opponent(color);
+  var root = legalMoves(state, color);
+  var playedMove = root.filter(function(m){ return sameMove(m, played); })[0];
+  if (!playedMove) return null;
+  var start = Date.now(), done = null;
+  SEARCH.nodes = 0; SEARCH.aborted = false; SEARCH.killers = [];
+  root = orderMoves(state.board, root, 0);
+  for (var depth=1; depth<=30; depth++){
+    SEARCH.deadline = depth === 1 ? Infinity : start + timeMs;
+    var best = -Infinity, bestMove = null, alpha = -Infinity;
+    for (var i=0;i<root.length;i++){
+      makeMove(state, root[i]);
+      var s = -negamax(state, depth-1, -Infinity, -alpha, opp, 1);
+      undoMove(state);
+      if (SEARCH.aborted) break;
+      if (s > best){ best = s; bestMove = root[i]; }
+      if (s > alpha) alpha = s;
+    }
+    if (SEARCH.aborted) break;
+    var ps = sameMove(bestMove, playedMove) ? best : scoreMoveAtDepth(state, playedMove, depth);
+    if (SEARCH.aborted) break;
+    done = { best: bestMove, bestScore: best, playedScore: ps, depth: depth, forced: root.length === 1, refutation: null };
+    root.splice(root.indexOf(bestMove), 1);
+    root.unshift(bestMove);
+    if (Math.abs(best) >= MATE - 200 || Date.now() - start >= timeMs) break;
+  }
+  if (done){
+    // the opponent's best answer to the move actually played — the reply that
+    // punishes it, which the review uses to explain what went wrong
+    makeMove(state, playedMove);
+    done.refutation = bestReply(state, Math.max(1, Math.min(3, done.depth - 1)));
+    undoMove(state);
+  }
+  return done;
+}
+function bestReply(state, depth){
+  var color = state.turn, opp = opponent(color);
+  var moves = orderMoves(state.board, legalMoves(state, color), 0);
+  var best = -Infinity, bestMove = null;
+  SEARCH.aborted = false; SEARCH.deadline = Infinity;
+  for (var i=0;i<moves.length;i++){
+    makeMove(state, moves[i]);
+    var s = -negamax(state, depth-1, -Infinity, -best, opp, 1);
+    undoMove(state);
+    if (s > best){ best = s; bestMove = moves[i]; }
+  }
+  return bestMove;
+}
+function isEndgame(board){
+  var npm = 0, queens = 0;
+  for (var r=0;r<8;r++) for (var c=0;c<8;c++){
+    var p = board[r][c];
+    if (!p || p[1] === 'P' || p[1] === 'K') continue;
+    npm += PIECE_VALUE[p[1]];
+    if (p[1] === 'Q') queens++;
+  }
+  return queens === 0 || npm <= 2600;
+}
+
 // Each opponent is a recipe: how often it plays an unthinking move (and
 // whether that move at least grabs material), then how deep, how long and
 // how loosely it searches the rest of the time.
@@ -1308,7 +1557,9 @@ function sanForMove(board, move, sideLegalMoves){
       }
     }
     boardInnerEl.appendChild(boardEl);
+    boardGridEl = boardEl;
   }
+  var boardGridEl = null;
   buildBoardDom();
 
   function squareTargets(fromR, fromC){
@@ -1317,6 +1568,8 @@ function sanForMove(board, move, sideLegalMoves){
   }
 
   function render(animateSquares){
+    if (review && review.open){ renderReview(); return; }
+    clearArrows();
     var kingPos = findKing(state.board, state.turn);
     var els = boardInnerEl.querySelectorAll('.sq');
     els.forEach(function(sq){
@@ -1356,8 +1609,11 @@ function sanForMove(board, move, sideLegalMoves){
 
   function renderStatus(){
     statusLineEl.classList.toggle('turn-b', state.turn === 'b');
-    statusLineEl.classList.toggle('in-check', !!status.inCheck && !status.over);
-    if (aiThinking){
+    statusLineEl.classList.toggle('in-check', !!status.inCheck && !status.over && !(review && review.open));
+    if (reviewBtnEl) reviewBtnEl.disabled = aiThinking || !state.history.length || !!(review && review.open);
+    if (review && review.open){
+      statusTextEl.textContent = review.retry ? 'Retry — find a better move' : 'Game review';
+    } else if (aiThinking){
       statusTextEl.textContent = currentBot.name + ' is thinking…';
     } else if (status.over){
       statusTextEl.textContent = status.reason === 'checkmate' ? 'Checkmate' : (status.reason === 'stalemate' ? 'Stalemate' : 'Draw');
@@ -1476,13 +1732,21 @@ function sanForMove(board, move, sideLegalMoves){
   // The search runs in a Web Worker built from the #engine script, so the
   // stronger bosses can think for seconds without freezing the page. Each
   // request carries a token; cancelAi() bumps it so a stale reply is ignored.
-  var aiToken = 0, aiWorker = null, workerBroken = false;
+  var aiToken = 0, aiWorker = null, workerBroken = false, workerUrlCache = null;
+  function workerUrl(){
+    if (!workerUrlCache){
+      var src = document.getElementById('engine').textContent +
+        '\nself.onmessage = function(e){ var d = e.data;' +
+        ' if (d.type === "analyze") self.postMessage({ id: d.id, result: analyzePly(d.state, d.played, d.timeMs) });' +
+        ' else self.postMessage({ token: d.token, move: chooseMove(d.state, d.bot) }); };';
+      workerUrlCache = URL.createObjectURL(new Blob([src], { type:'text/javascript' }));
+    }
+    return workerUrlCache;
+  }
   function getWorker(){
     if (aiWorker || workerBroken) return aiWorker;
     try{
-      var src = document.getElementById('engine').textContent +
-        '\nself.onmessage = function(e){ var d = e.data; self.postMessage({ token: d.token, move: chooseMove(d.state, d.bot) }); };';
-      aiWorker = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
+      aiWorker = new Worker(workerUrl());
     } catch(e){
       workerBroken = true;
       aiWorker = null;
@@ -1556,6 +1820,7 @@ function sanForMove(board, move, sideLegalMoves){
   }
 
   function newGame(){
+    closeReview(true);
     cancelAi();
     state = newState();
     selected = null;
@@ -1568,6 +1833,7 @@ function sanForMove(board, move, sideLegalMoves){
   }
 
   function onSquareClick(e){
+    if (review && review.open){ onReviewSquareClick(+e.currentTarget.dataset.r, +e.currentTarget.dataset.c); return; }
     if (aiThinking || status.over) return;
     if (state.turn !== 'w') return;
     var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
@@ -1655,6 +1921,7 @@ function sanForMove(board, move, sideLegalMoves){
   document.getElementById('newGameBtn').addEventListener('click', newGame);
   document.getElementById('undoBtn').addEventListener('click', function(){
     if (aiThinking) return;
+    closeReview(true);
     if (state.history.length >= 2){ undoMove(state); undoMove(state); }
     else if (state.history.length === 1){ undoMove(state); }
     else return;
@@ -1667,6 +1934,678 @@ function sanForMove(board, move, sideLegalMoves){
     render();
   });
   document.getElementById('endNewGameBtn').addEventListener('click', newGame);
+
+  /* ================= Game review ================= */
+  // Every played move is re-searched in background workers to find the best
+  // move, the score of the move actually played, and the opponent's best
+  // reply to it. Grades come from the drop in win probability between the
+  // best move and the played move (the same idea chess.com uses).
+  var ANALYSIS_MS = 300, RETRY_MS = 450;
+  var GRADES = {
+    best:       { label:'Best',       sym:'★',  color:'#5f9b3a' },
+    excellent:  { label:'Excellent',  sym:'!',  color:'#7da93c' },
+    good:       { label:'Good',       sym:'✓',  color:'#7c9a6c' },
+    forced:     { label:'Forced',     sym:'□',  color:'#7d868b' },
+    inaccuracy: { label:'Inaccuracy', sym:'?!', color:'#d9a521' },
+    mistake:    { label:'Mistake',    sym:'?',  color:'#e07b1f' },
+    miss:       { label:'Miss',       sym:'✗',  color:'#d4583f' },
+    blunder:    { label:'Blunder',    sym:'??', color:'#c42e36' }
+  };
+  var GRADE_ORDER = ['best','excellent','good','forced','inaccuracy','mistake','miss','blunder'];
+  var BAD = { inaccuracy:1, mistake:1, miss:1, blunder:1 };
+  var SERIOUS = { mistake:1, miss:1, blunder:1 };
+  var PIECE_NAME = { P:'pawn', N:'knight', B:'bishop', R:'rook', Q:'queen', K:'king' };
+  var SHORT_REASON = {
+    hang:'left material hanging', allowedMate:'allowed checkmate', missedMate:'missed checkmate',
+    missedWin:'missed winning material', missedTactic:'missed a fork', positional:'let the advantage slip'
+  };
+  var COACH_TIPS = {
+    hang:'Most of your big losses came from leaving pieces where they could be taken. Before every move, ask: what can my opponent capture next?',
+    allowedMate:'You allowed a forced checkmate. Before you move, look at every check your opponent could give.',
+    missedMate:'You had checkmate on the board and missed it. Look at your own checks first — the strongest moves often start with one.',
+    missedWin:'You missed chances to win material. Scan for captures before you settle on a quiet move.',
+    missedTactic:'There were forks available. Look for moves that attack two things at once.',
+    positional:'No outright blunders — your losses were gradual. Keep your pieces active and your king safe.'
+  };
+
+  var review = null, arrowsSvg = null;
+  var reviewPanelEl = document.getElementById('reviewPanel');
+  var ledgerEl = document.getElementById('ledger');
+  var reviewBtnEl = document.getElementById('reviewBtn');
+  var rvProgressEl = document.getElementById('rvProgress');
+  var rvProgressLabelEl = document.getElementById('rvProgressLabel');
+  var rvBarFillEl = document.getElementById('rvBarFill');
+  var rvBodyEl = document.getElementById('rvBody');
+  var rvGraphEl = document.getElementById('rvGraph');
+  var rvCardEl = document.getElementById('rvCard');
+  var rvMovesEl = document.getElementById('rvMoves');
+  var rvKeysEl = document.getElementById('rvKeys');
+
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(ch){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]; }); }
+  function snapState(s){
+    return { board: s.board.map(function(row){ return row.slice(); }), turn: s.turn,
+             castling: Object.assign({}, s.castling), enPassant: s.enPassant, history: [] };
+  }
+  function winPct(cp){
+    cp = Math.max(-1500, Math.min(1500, cp));
+    return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  }
+  function isMateScore(s){ return Math.abs(s) >= MATE - 500; }
+  function mateIn(s){ return Math.ceil((MATE - Math.abs(s)) / 2); }
+  function fmtEval(w){
+    if (isMateScore(w)) return (w > 0 ? '#' : '#−') + mateIn(w);
+    var v = w / 100;
+    return (v > 0.04 ? '+' : v < -0.04 ? '−' : '') + Math.abs(v).toFixed(1);
+  }
+  function sqName(rc){ return FILES[rc[1]] + (8 - rc[0]); }
+  function pip(grade, small){
+    var G = GRADES[grade];
+    return '<span class="rv-pip" style="background:' + G.color + '" title="' + G.label + '">' + G.sym + '</span>';
+  }
+  function moveLabel(i, san){ return Math.floor(i/2) + 1 + (i % 2 === 0 ? '. ' : '… ') + san; }
+  function sanIn(pos, move){
+    var st = snapState(pos);
+    var legal = legalMoves(st, st.turn);
+    var m = legal.filter(function(x){ return sameMove(x, move); })[0];
+    if (!m) return '?';
+    var san = sanForMove(st.board, m, legal);
+    makeMove(st, m);
+    var gs = gameStatus(st);
+    if (gs.over && gs.reason === 'checkmate') san += '#';
+    else if (gs.inCheck) san += '+';
+    return san;
+  }
+  // Pieces worth at least the attacker (or the king) that `move` attacks once played.
+  function forkTargets(pos, move){
+    var st = snapState(pos);
+    var m = legalMoves(st, st.turn).filter(function(x){ return sameMove(x, move); })[0];
+    if (!m) return [];
+    var mover = st.board[m.from[0]][m.from[1]];
+    makeMove(st, m);
+    var moverVal = PIECE_VALUE[(m.promotion || mover[1])] || 100;
+    var out = [];
+    pseudoMoves(st, m.to[0], m.to[1], true).forEach(function(c){
+      var t = st.board[c.to[0]][c.to[1]];
+      if (t && (t[1] === 'K' || PIECE_VALUE[t[1]] > moverVal) && out.indexOf(t[1]) < 0) out.push(t[1]);
+    });
+    return out;
+  }
+  function pieceList(types){
+    var names = types.map(function(t){ return PIECE_NAME[t]; });
+    return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length-1] : names[0];
+  }
+  function gameKey(){ return state.history.map(function(h){ return h.san; }).join(' '); }
+
+  function buildReplay(){
+    var s = newState(), positions = [snapState(s)], plies = [];
+    for (var i=0;i<state.history.length;i++){
+      var legal = legalMoves(s, s.turn);
+      var mv = legal.filter(function(m){ return sameMove(m, state.history[i].move); })[0];
+      if (!mv) break;
+      plies.push({ move: mv, san: state.history[i].san, color: s.turn, legalCount: legal.length });
+      makeMove(s, mv);
+      positions.push(snapState(s));
+    }
+    return { positions: positions, plies: plies };
+  }
+
+  // A small pool of analysis workers; falls back to the main thread (one
+  // position at a time) if workers can't be created or crash.
+  function makePool(size){
+    var pool = { workers:[], idle:[], queue:[], inflight:{}, seq:0, sync:false, dead:false };
+    function runSync(job){
+      setTimeout(function(){ if (!pool.dead) job.cb(analyzePly(snapState(job.state), job.move, job.ms)); }, 0);
+    }
+    function fail(){
+      if (pool.sync) return;
+      pool.sync = true;
+      pool.workers.forEach(function(w){ w.terminate(); });
+      pool.workers = []; pool.idle = [];
+      var pending = Object.keys(pool.inflight).map(function(k){ return pool.inflight[k]; }).concat(pool.queue);
+      pool.inflight = {}; pool.queue = [];
+      pending.forEach(runSync);
+    }
+    function pump(){
+      while (!pool.sync && pool.idle.length && pool.queue.length){
+        var job = pool.queue.shift(), w = pool.idle.shift();
+        pool.inflight[job.id] = job;
+        w.postMessage({ type:'analyze', id: job.id, state: job.state, played: job.move, timeMs: job.ms });
+      }
+    }
+    try{
+      for (var i=0;i<size;i++){
+        (function(w){
+          w.onmessage = function(e){
+            var job = pool.inflight[e.data.id];
+            delete pool.inflight[e.data.id];
+            pool.idle.push(w);
+            pump();
+            if (job && !pool.dead) job.cb(e.data.result);
+          };
+          w.onerror = function(e){ e.preventDefault(); fail(); };
+          pool.workers.push(w);
+          pool.idle.push(w);
+        })(new Worker(workerUrl()));
+      }
+    } catch(e){ fail(); }
+    pool.run = function(st, move, ms, cb){
+      var job = { id: ++pool.seq, state: st, move: move, ms: ms, cb: cb };
+      if (pool.sync) runSync(job); else { pool.queue.push(job); pump(); }
+    };
+    pool.kill = function(){
+      pool.dead = true;
+      pool.workers.forEach(function(w){ w.terminate(); });
+      pool.workers = [];
+    };
+    return pool;
+  }
+
+  function openReview(){
+    if (aiThinking || !state.history.length) return;
+    var key = gameKey();
+    if (!review || review.key !== key){
+      var rp = buildReplay();
+      review = { key:key, positions: rp.positions, plies: rp.plies, results: [], info: null,
+                 done:false, ply:-1, retry:null, pool:null, bot: currentBot, finished:0 };
+    }
+    review.open = true;
+    selected = null;
+    endPanelEl.classList.remove('show');
+    curtainsEl.classList.add('opened');
+    ledgerEl.hidden = true;
+    reviewPanelEl.hidden = false;
+    reviewPanelEl.scrollTop = 0;
+    if (review.done) showReviewBody(); else startAnalysis();
+    render();
+  }
+  function closeReview(silent){
+    if (!review || !review.open) return;
+    review.open = false;
+    review.retry = null;
+    if (review.pool){ review.pool.kill(); review.pool = null; }
+    reviewPanelEl.hidden = true;
+    ledgerEl.hidden = false;
+    clearArrows();
+    if (!silent) render();
+  }
+
+  function startAnalysis(){
+    var R = review, n = R.plies.length;
+    rvBodyEl.hidden = true;
+    rvProgressEl.hidden = false;
+    R.finished = R.results.filter(Boolean).length;
+    updateProgress();
+    if (R.finished === n){ finishAnalysis(); return; }
+    R.pool = makePool(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)));
+    R.plies.forEach(function(p, i){
+      if (R.results[i]) return;
+      R.pool.run(R.positions[i], p.move, ANALYSIS_MS, function(res){
+        if (review !== R || R.results[i]) return;
+        R.results[i] = res || { best: p.move, bestScore: 0, playedScore: 0, depth: 0, forced: false, refutation: null };
+        R.finished++;
+        updateProgress();
+        if (R.finished === n) finishAnalysis();
+      });
+    });
+  }
+  function updateProgress(){
+    var R = review, n = R.plies.length;
+    rvProgressLabelEl.textContent = 'Analyzing your game… ' + R.finished + ' / ' + n + ' moves';
+    rvBarFillEl.style.width = (n ? R.finished / n * 100 : 100) + '%';
+  }
+  function finishAnalysis(){
+    var R = review;
+    R.done = true;
+    if (R.pool){ R.pool.kill(); R.pool = null; }
+    computeReview(R);
+    if (R.open){ showReviewBody(); render(); }
+  }
+
+  function computeReview(R){
+    R.info = R.plies.map(function(p, i){
+      var res = R.results[i];
+      var loss = Math.max(0, winPct(res.bestScore) - winPct(res.playedScore));
+      var bestMates = isMateScore(res.bestScore) && res.bestScore > 0;
+      var playedMates = isMateScore(res.playedScore) && res.playedScore > 0;
+      var grade;
+      if (p.legalCount === 1) grade = 'forced';
+      else if (sameMove(res.best, p.move) || res.playedScore >= res.bestScore) grade = 'best';
+      else if (bestMates && !playedMates && loss < 20) grade = 'miss';
+      else if (loss < 2) grade = 'excellent';
+      else if (loss < 5) grade = 'good';
+      else if (loss < 10) grade = 'inaccuracy';
+      else if (loss < 20) grade = 'mistake';
+      else grade = 'blunder';
+      var sign = p.color === 'w' ? 1 : -1;
+      return {
+        grade: grade, loss: loss,
+        acc: p.legalCount === 1 ? null : Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669)),
+        phase: i < 20 ? 'Opening' : (isEndgame(R.positions[i].board) ? 'Endgame' : 'Middlegame'),
+        evalBefore: sign * res.bestScore, evalAfter: sign * res.playedScore,
+        reason: null, text: '', missedPunish: false
+      };
+    });
+    R.info.forEach(function(inf, i){ explain(R, i); });
+    function avg(color){
+      var a = R.info.filter(function(inf, i){ return R.plies[i].color === color && inf.acc !== null; });
+      return a.length ? a.reduce(function(s, inf){ return s + inf.acc; }, 0) / a.length : null;
+    }
+    R.accYou = avg('w');
+    R.accBot = avg('b');
+  }
+
+  function explain(R, i){
+    var p = R.plies[i], inf = R.info[i], res = R.results[i], g = inf.grade;
+    var you = p.color === 'w', name = R.bot.name;
+    var subj = you ? 'You' : name, poss = you ? 'your' : name + '’s';
+    var san = '<strong>' + esc(p.san) + '</strong>';
+    var bestSan = res.best ? '<strong>' + esc(sanIn(R.positions[i], res.best)) + '</strong>' : '';
+    var refSan = res.refutation ? '<strong>' + esc(sanIn(R.positions[i+1], res.refutation)) + '</strong>' : '';
+    var refVictim = null, bestVictim = null;
+    if (res.refutation && res.refutation.capture){
+      var after = R.positions[i+1].board[res.refutation.to[0]][res.refutation.to[1]];
+      refVictim = res.refutation.enPassant || !after ? 'P' : after[1];
+    }
+    if (res.best && res.best.capture){
+      var before = R.positions[i].board[res.best.to[0]][res.best.to[1]];
+      bestVictim = res.best.enPassant || !before ? 'P' : before[1];
+    }
+    var text, reason = null;
+    if (g === 'forced'){
+      text = san + ' was the only legal move.';
+    } else if (g === 'best'){
+      text = isMateScore(res.bestScore) && res.bestScore > 0
+        ? san + ' is the best move — it forces checkmate' + (mateIn(res.bestScore) > 1 ? ' in ' + mateIn(res.bestScore) : '') + '.'
+        : san + ' is the best move here.';
+      var ft = forkTargets(R.positions[i], p.move);
+      if (ft.length >= 2) text += ' It’s a fork, attacking the ' + pieceList(ft) + ' at once.';
+    } else if (g === 'excellent' || g === 'good'){
+      text = san + ' is ' + (g === 'excellent' ? 'an excellent' : 'a good') + ' move. The engine slightly preferred ' + bestSan + '.';
+    } else if (g === 'miss'){
+      reason = 'missedMate';
+      text = subj + ' had a forced checkmate' + (mateIn(res.bestScore) > 1 ? ' in ' + mateIn(res.bestScore) : '') + ', starting with ' + bestSan + '.';
+    } else if (isMateScore(res.playedScore) && res.playedScore < 0 && !(isMateScore(res.bestScore) && res.bestScore < 0)){
+      reason = 'allowedMate';
+      text = san + ' walks into a forced checkmate' + (refSan ? ' — ' + refSan + ' starts it' : '') + '. ' + bestSan + ' was needed to stay safe.';
+    } else if (refVictim && (PIECE_VALUE[refVictim] >= 300 || inf.loss >= 10)){
+      reason = 'hang';
+      text = 'After ' + san + ', ' + refSan + ' wins ' + poss + ' ' + PIECE_NAME[refVictim] + ' on ' +
+             sqName(res.refutation.to) + '. ' + bestSan + ' was the better choice.';
+    } else if (bestVictim && PIECE_VALUE[bestVictim] >= 300){
+      reason = 'missedWin';
+      text = subj + ' could have won a ' + PIECE_NAME[bestVictim] + ' with ' + bestSan + '.';
+    } else {
+      var forks = res.best ? forkTargets(R.positions[i], res.best) : [];
+      if (forks.length >= 2){
+        reason = 'missedTactic';
+        text = bestSan + ' was a fork, attacking the ' + pieceList(forks) + ' at once.';
+      } else {
+        reason = 'positional';
+        text = bestSan + ' was stronger. After ' + san + ' the evaluation slips from ' +
+               fmtEval(inf.evalBefore) + ' to ' + fmtEval(inf.evalAfter) + '.';
+      }
+    }
+    // A bot mistake is the player's chance: did they find the punishing reply?
+    if (!you && BAD[g] && res.refutation){
+      var next = R.plies[i+1];
+      if (next && sameMove(next.move, res.refutation)) text += ' You found the punishment. ✓';
+      else {
+        text += ' Your best reply was ' + refSan + (next ? ' — you played <strong>' + esc(next.san) + '</strong> instead.' : '.');
+        if (SERIOUS[g]) inf.missedPunish = true;
+      }
+    }
+    inf.reason = reason;
+    inf.text = text;
+  }
+
+  function showReviewBody(){
+    var R = review;
+    rvProgressEl.hidden = true;
+    rvBodyEl.hidden = false;
+    document.getElementById('rvBotName').textContent = R.bot.name;
+    document.getElementById('rvAccYou').textContent = R.accYou === null ? '–' : R.accYou.toFixed(1);
+    document.getElementById('rvAccBot').textContent = R.accBot === null ? '–' : R.accBot.toFixed(1);
+    document.getElementById('rvCoach').innerHTML = coachHtml(R);
+
+    var rows = '<tr><th>Grade</th><th>You</th><th>' + esc(R.bot.name) + '</th></tr>';
+    GRADE_ORDER.forEach(function(g){
+      var you = 0, bot = 0;
+      R.info.forEach(function(inf, i){ if (inf.grade === g){ if (R.plies[i].color === 'w') you++; else bot++; } });
+      rows += '<tr><td class="g">' + pip(g) + GRADES[g].label + '</td><td class="n">' + you + '</td><td class="n">' + bot + '</td></tr>';
+    });
+    document.getElementById('rvGrades').innerHTML = rows;
+
+    var phases = '';
+    ['Opening','Middlegame','Endgame'].forEach(function(ph){
+      var a = R.info.filter(function(inf, i){ return R.plies[i].color === 'w' && inf.phase === ph && inf.acc !== null; });
+      if (!a.length) return;
+      var v = a.reduce(function(s, inf){ return s + inf.acc; }, 0) / a.length;
+      phases += '<div class="rv-phase"><span>' + ph + '</span><span class="track"><span style="width:' + v.toFixed(0) + '%"></span></span><span class="v">' + v.toFixed(0) + '</span></div>';
+    });
+    document.getElementById('rvPhases').innerHTML = phases || '<div class="rv-empty">Not enough moves yet.</div>';
+
+    var keys = keyMoments(R);
+    rvKeysEl.innerHTML = keys.length ? keys.map(function(k){
+      var p = R.plies[k.i], inf = R.info[k.i];
+      var why = k.mine ? GRADES[inf.grade].label + ' — ' + SHORT_REASON[inf.reason]
+                       : R.bot.name + ' slipped — you missed the punishment';
+      return '<button type="button" class="rv-key" data-ply="' + k.i + '">' + pip(inf.grade) +
+             '<span class="mv">' + esc(moveLabel(k.i, p.san)) + '</span><span class="why">' + esc(why) + '</span></button>';
+    }).join('') : '<div class="rv-empty">No serious mistakes — nothing to fix this game.</div>';
+  }
+
+  function coachHtml(R){
+    var tally = {}, mine = 0;
+    R.plies.forEach(function(p, i){
+      if (p.color !== 'w') return;
+      mine++;
+      var inf = R.info[i];
+      if (SERIOUS[inf.grade] && inf.reason) tally[inf.reason] = (tally[inf.reason] || 0) + 1;
+    });
+    if (!mine) return 'Play a few moves, then review again.';
+    var a = R.accYou;
+    var head = a === null ? 'Too short to judge.' : a >= 90 ? 'Excellent game.' : a >= 80 ? 'A solid game.' : a >= 65 ? 'A decent game with a few slips.' : 'A tough one, but very fixable.';
+    var top = Object.keys(tally).sort(function(x, y){ return tally[y] - tally[x]; })[0];
+    var tip = top ? COACH_TIPS[top] : 'No serious mistakes at all.';
+    var missed = R.info.filter(function(inf){ return inf.missedPunish; }).length;
+    var extra = missed ? ' ' + esc(R.bot.name) + ' made ' + (missed === 1 ? 'a serious mistake' : missed + ' serious mistakes') +
+                ' you didn’t punish — they’re in your turning points below.' : '';
+    return '<strong>' + head + '</strong> ' + tip + extra;
+  }
+
+  function keyMoments(R){
+    var list = [];
+    R.plies.forEach(function(p, i){
+      var inf = R.info[i];
+      if (p.color === 'w' && SERIOUS[inf.grade]) list.push({ i:i, loss: inf.loss, mine:true });
+      else if (p.color === 'b' && inf.missedPunish) list.push({ i:i, loss: inf.loss * 0.8, mine:false });
+    });
+    list.sort(function(a, b){ return b.loss - a.loss; });
+    return list.slice(0, 4).sort(function(a, b){ return a.i - b.i; });
+  }
+
+  function reviewGo(ply){
+    var R = review;
+    if (!R || !R.done) return;
+    R.retry = null;
+    R.ply = Math.max(-1, Math.min(R.plies.length - 1, ply));
+    render();
+    // keep the selected move visible inside the move list without scrolling the panel
+    var on = rvMovesEl.querySelector('.rv-mv.on');
+    if (on){
+      var top = on.offsetTop, bottom = top + on.offsetHeight;
+      if (top < rvMovesEl.scrollTop) rvMovesEl.scrollTop = top;
+      else if (bottom > rvMovesEl.scrollTop + rvMovesEl.clientHeight) rvMovesEl.scrollTop = bottom - rvMovesEl.clientHeight;
+    }
+  }
+  function nextBad(from){
+    var R = review;
+    for (var i=from+1;i<R.plies.length;i++) if (R.plies[i].color === 'w' && BAD[R.info[i].grade]) return i;
+    return -2;
+  }
+
+  function startRetry(i){
+    var R = review;
+    var pos = snapState(R.positions[i]);
+    R.ply = i;
+    R.retry = { ply:i, state: pos, legal: legalMoves(snapState(pos), pos.turn), selected:null,
+                tried:null, triedSan:'', verdict:null, checking:false, showAnswer:false };
+    render();
+  }
+  function onReviewSquareClick(r, c){
+    var R = review, T = R && R.retry;
+    if (!T || T.checking || T.tried || T.showAnswer) return;
+    var piece = T.state.board[r][c];
+    if (T.selected){
+      if (T.selected[0] === r && T.selected[1] === c){ T.selected = null; render(); return; }
+      var cands = T.legal.filter(function(m){
+        return m.from[0] === T.selected[0] && m.from[1] === T.selected[1] && m.to[0] === r && m.to[1] === c;
+      });
+      if (cands.length){
+        tryRetryMove(cands.filter(function(m){ return !m.promotion || m.promotion === 'Q'; })[0]);
+        return;
+      }
+    }
+    T.selected = piece && piece[0] === T.state.turn ? [r, c] : null;
+    render();
+  }
+  function tryRetryMove(m){
+    var R = review, T = R.retry;
+    T.selected = null;
+    T.tried = m;
+    T.triedSan = sanIn(R.positions[T.ply], m);
+    T.checking = true;
+    makeMove(T.state, m);
+    render();
+    if (!R.pool || R.pool.dead) R.pool = makePool(1);
+    R.pool.run(R.positions[T.ply], m, RETRY_MS, function(res){
+      if (review !== R || R.retry !== T) return;
+      T.checking = false;
+      var orig = R.results[T.ply];
+      var loss = Math.max(0, winPct(res.bestScore) - winPct(res.playedScore));
+      var isBest = sameMove(m, orig.best) || sameMove(m, res.best);
+      var grade = isBest ? 'best' : loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder';
+      T.verdict = { grade: grade, correct: isBest || grade === 'excellent',
+                    refSan: res.refutation ? sanIn(T.state, res.refutation) : '' };
+      render();
+    });
+  }
+  function resetRetry(){
+    var R = review, T = R.retry;
+    T.state = snapState(R.positions[T.ply]);
+    T.tried = null; T.verdict = null; T.selected = null; T.showAnswer = false;
+    render();
+  }
+
+  function renderCard(){
+    var R = review, html;
+    if (R.retry){
+      var T = R.retry, i = T.ply, inf = R.info[i];
+      var bestSan = esc(sanIn(R.positions[i], R.results[i].best));
+      var top = '<div class="rv-card-top"><span class="rv-card-move">Retry move ' + (Math.floor(i/2) + 1) + '</span>' +
+                '<span class="rv-card-eval">you played ' + esc(R.plies[i].san) + ' ' + GRADES[inf.grade].sym + '</span></div>';
+      if (T.showAnswer){
+        html = top + '<p>The best move was <strong>' + bestSan + '</strong>. ' + inf.text + '</p>' +
+               actions([['back','Back to review','primary'], ['again','Try it yourself']]);
+      } else if (T.checking){
+        html = top + '<p>Checking <strong>' + esc(T.triedSan) + '</strong>…</p>';
+      } else if (T.verdict){
+        var V = T.verdict, G = GRADES[V.grade];
+        if (V.correct){
+          html = top + '<p>' + pip(V.grade) + ' <strong>' + esc(T.triedSan) + '</strong> — ' +
+                 (V.grade === 'best' ? 'that’s the best move. Well found!' : 'an excellent move, nearly as good as the best.') + '</p>' +
+                 actions([['nextbad','Next mistake','primary'], ['back','Back to review']]);
+        } else {
+          html = top + '<p>' + pip(V.grade) + ' <strong>' + esc(T.triedSan) + '</strong> is ' + (/^[aeiou]/i.test(G.label) ? 'an ' : 'a ') +
+                 G.label.toLowerCase() + (V.refSan ? ' — <strong>' + esc(V.refSan) + '</strong> would answer it' : '') + '.' +
+                 (V.grade === 'good' ? ' Close, but there’s something better.' : '') + '</p>' +
+                 actions([['again','Try again','primary'], ['answer','Show answer']]);
+        }
+      } else {
+        html = top + '<p>Find a better move for White. Pick a piece, then where it should go.</p>' +
+               actions([['answer','Show answer'], ['back','Cancel']]);
+      }
+    } else if (R.ply < 0){
+      var keys = keyMoments(R);
+      html = '<div class="rv-card-top"><span class="rv-card-move">Starting position</span></div>' +
+             '<p>Step through the game with ▶ or the arrow keys, or jump straight to a turning point.</p>' +
+             (keys.length ? actions([['first','First turning point','primary']]) : '');
+    } else {
+      var p = R.plies[R.ply], inf2 = R.info[R.ply], G2 = GRADES[inf2.grade];
+      html = '<div class="rv-card-top">' + pip(inf2.grade) +
+             '<span class="rv-card-move">' + esc(moveLabel(R.ply, p.san)) + '</span>' +
+             '<span class="rv-card-grade" style="color:' + G2.color + '">' + G2.label + '</span>' +
+             '<span class="rv-card-eval">' + fmtEval(inf2.evalAfter) + '</span></div>' +
+             '<p>' + inf2.text + '</p>' +
+             (p.color === 'w' && BAD[inf2.grade] ? actions([['retry','Retry this move','primary']]) : '');
+    }
+    rvCardEl.innerHTML = html;
+  }
+  function actions(list){
+    return '<div class="rv-card-actions">' + list.map(function(a){
+      return '<button type="button" class="rv-btn' + (a[2] ? ' ' + a[2] : '') + '" data-act="' + a[0] + '">' + a[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  rvCardEl.addEventListener('click', function(e){
+    var b = e.target.closest('[data-act]');
+    if (!b || !review) return;
+    var act = b.getAttribute('data-act'), R = review;
+    if (act === 'retry') startRetry(R.ply);
+    else if (act === 'again') resetRetry();
+    else if (act === 'answer'){
+      R.retry.state = snapState(R.positions[R.retry.ply]);
+      R.retry.tried = null; R.retry.verdict = null; R.retry.showAnswer = true;
+      render();
+    }
+    else if (act === 'back') reviewGo(R.retry ? R.retry.ply : R.ply);
+    else if (act === 'nextbad'){ var n = nextBad(R.retry.ply); if (n >= 0) startRetry(n); else reviewGo(R.retry.ply); }
+    else if (act === 'first'){ var k = keyMoments(R); if (k.length) reviewGo(k[0].i); }
+  });
+
+  function renderGraph(){
+    var R = review, n = R.plies.length, W = 300, H = 64;
+    if (!n){ rvGraphEl.innerHTML = ''; return; }
+    var vals = [R.info[0].evalBefore].concat(R.info.map(function(x){ return x.evalAfter; }));
+    function X(i){ return i / n * W; }
+    function Y(v){ return (H - winPct(v) / 100 * H).toFixed(2); }
+    var d = 'M0,' + H;
+    vals.forEach(function(v, i){ d += ' L' + X(i).toFixed(2) + ',' + Y(v); });
+    d += ' L' + W + ',' + H + ' Z';
+    var svg = '<line x1="0" y1="' + H/2 + '" x2="' + W + '" y2="' + H/2 + '" stroke="#5b4630" stroke-width="1" stroke-dasharray="3 3"/>' +
+              '<path d="' + d + '" fill="#ecdfc0" opacity=".92"/>';
+    R.info.forEach(function(inf, i){
+      if (!SERIOUS[inf.grade] && inf.grade !== 'inaccuracy') return;
+      svg += '<circle cx="' + X(i+1).toFixed(2) + '" cy="' + Y(inf.evalAfter) + '" r="2.6" fill="' + GRADES[inf.grade].color + '" stroke="#0f0a07" stroke-width=".8"/>';
+    });
+    var cur = R.retry ? R.retry.ply : R.ply;
+    svg += '<line x1="' + X(cur+1).toFixed(2) + '" y1="0" x2="' + X(cur+1).toFixed(2) + '" y2="' + H + '" stroke="#f3d488" stroke-width="1.4"/>';
+    rvGraphEl.innerHTML = svg;
+  }
+  rvGraphEl.addEventListener('click', function(e){
+    var R = review;
+    if (!R || !R.done || !R.plies.length) return;
+    var rect = rvGraphEl.getBoundingClientRect();
+    reviewGo(Math.round((e.clientX - rect.left) / rect.width * R.plies.length) - 1);
+  });
+
+  function renderMoveList(){
+    var R = review, html = '';
+    function cell(i){
+      var g = R.info[i].grade, show = g === 'best' || BAD[g];
+      return '<button type="button" class="rv-mv' + (i === R.ply ? ' on' : '') + '" data-ply="' + i + '">' +
+             (show ? pip(g) : '') + esc(R.plies[i].san) + '</button>';
+    }
+    for (var i=0;i<R.plies.length;i+=2){
+      html += '<span class="num">' + (i/2 + 1) + '.</span>' + cell(i) + (i+1 < R.plies.length ? cell(i+1) : '<span></span>');
+    }
+    rvMovesEl.innerHTML = html;
+  }
+  [rvMovesEl, rvKeysEl].forEach(function(el){
+    el.addEventListener('click', function(e){
+      var b = e.target.closest('[data-ply]');
+      if (b) reviewGo(+b.getAttribute('data-ply'));
+    });
+  });
+
+  function clearArrows(){ if (arrowsSvg) arrowsSvg.innerHTML = ''; }
+  function drawArrows(list){
+    if (!arrowsSvg){
+      arrowsSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      arrowsSvg.setAttribute('viewBox', '0 0 8 8');
+      arrowsSvg.setAttribute('class', 'board-arrows');
+      boardGridEl.appendChild(arrowsSvg);
+    }
+    var COLORS = { good:'rgba(95,155,58,.88)', bad:'rgba(196,46,54,.82)' };
+    var html = '<defs>' + Object.keys(COLORS).map(function(k){
+      return '<marker id="ah-' + k + '" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">' +
+             '<path d="M0,0 L10,5 L0,10 z" fill="' + COLORS[k] + '"/></marker>';
+    }).join('') + '</defs>';
+    list.forEach(function(a){
+      if (!a.m) return;
+      var x1 = a.m.from[1] + .5, y1 = a.m.from[0] + .5, x2 = a.m.to[1] + .5, y2 = a.m.to[0] + .5;
+      var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx*dx + dy*dy) || 1;
+      x2 -= dx / len * .32; y2 -= dy / len * .32;
+      html += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2.toFixed(3) + '" y2="' + y2.toFixed(3) +
+              '" stroke="' + COLORS[a.color] + '" stroke-width=".16" stroke-linecap="round" marker-end="url(#ah-' + a.color + ')"/>';
+    });
+    arrowsSvg.innerHTML = html;
+  }
+
+  function renderReview(){
+    var R = review, T = R.retry, pos, move = null, badge = null, arrows = [], hintsFrom = null;
+    if (T){
+      pos = T.state;
+      move = T.tried;
+      if (T.verdict) badge = { sq: T.tried.to, grade: T.verdict.grade };
+      if (T.showAnswer) arrows.push({ m: R.results[T.ply].best, color:'good' });
+      if (T.selected) hintsFrom = T.selected;
+    } else {
+      pos = R.positions[R.ply + 1];
+      if (R.ply >= 0){
+        move = R.plies[R.ply].move;
+        if (R.done){
+          var inf = R.info[R.ply], res = R.results[R.ply];
+          badge = { sq: move.to, grade: inf.grade };
+          if (inf.grade !== 'best' && inf.grade !== 'forced') arrows.push({ m: res.best, color:'good' });
+          if (BAD[inf.grade] && res.refutation) arrows.push({ m: res.refutation, color:'bad' });
+        }
+      }
+    }
+    boardInnerEl.querySelectorAll('.sq').forEach(function(sq){
+      var r = +sq.dataset.r, c = +sq.dataset.c, piece = pos.board[r][c];
+      sq.classList.remove('piece-w','piece-b','last-from','last-to','selected','king-check','pop');
+      sq.innerHTML = '';
+      if (piece){
+        var span = document.createElement('span');
+        span.className = 'piece';
+        span.textContent = PIECE_GLYPH[piece];
+        sq.appendChild(span);
+        sq.classList.add(piece[0] === 'w' ? 'piece-w' : 'piece-b');
+      }
+      if (move){
+        if (move.from[0] === r && move.from[1] === c) sq.classList.add('last-from');
+        if (move.to[0] === r && move.to[1] === c) sq.classList.add('last-to');
+      }
+      if (hintsFrom && hintsFrom[0] === r && hintsFrom[1] === c) sq.classList.add('selected');
+      if (badge && badge.sq[0] === r && badge.sq[1] === c){
+        var b = document.createElement('span');
+        b.className = 'rv-badge';
+        b.style.background = GRADES[badge.grade].color;
+        b.textContent = GRADES[badge.grade].sym;
+        sq.appendChild(b);
+      }
+    });
+    if (hintsFrom){
+      T.legal.forEach(function(m){
+        if (m.from[0] !== hintsFrom[0] || m.from[1] !== hintsFrom[1]) return;
+        var el = boardInnerEl.querySelector('.sq[data-r="' + m.to[0] + '"][data-c="' + m.to[1] + '"]');
+        if (!el || el.querySelector('.dot-hint, .ring-hint')) return;
+        var hint = document.createElement('div');
+        hint.className = m.capture ? 'ring-hint' : 'dot-hint';
+        el.appendChild(hint);
+      });
+    }
+    drawArrows(arrows);
+    renderStatus();
+    renderRails();
+    if (R.done){ renderCard(); renderGraph(); renderMoveList(); }
+  }
+
+  reviewBtnEl.addEventListener('click', openReview);
+  document.getElementById('endReviewBtn').addEventListener('click', openReview);
+  document.getElementById('reviewClose').addEventListener('click', function(){ closeReview(false); });
+  document.getElementById('rvFirst').addEventListener('click', function(){ reviewGo(-1); });
+  document.getElementById('rvPrev').addEventListener('click', function(){ reviewGo((review.retry ? review.retry.ply : review.ply) - 1); });
+  document.getElementById('rvNext').addEventListener('click', function(){ reviewGo((review.retry ? review.retry.ply : review.ply) + 1); });
+  document.getElementById('rvLast').addEventListener('click', function(){ reviewGo(review.plies.length - 1); });
+  document.addEventListener('keydown', function(e){
+    if (!review || !review.open || !review.done || review.retry) return;
+    if (document.getElementById('boss').classList.contains('show')) return;
+    var k = { ArrowLeft:-1, ArrowRight:1 }[e.key];
+    if (k){ reviewGo(review.ply + k); e.preventDefault(); }
+    else if (e.key === 'Home'){ reviewGo(-1); e.preventDefault(); }
+    else if (e.key === 'End'){ reviewGo(review.plies.length - 1); e.preventDefault(); }
+  });
 
   /* ================= Boss key ================= */
   var bossEl = document.getElementById('boss');
