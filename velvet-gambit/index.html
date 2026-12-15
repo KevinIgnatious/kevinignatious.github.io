@@ -248,6 +248,9 @@
   .sq.piece-b .piece{ color:#1c130e; -webkit-text-stroke:1px var(--gold); }
   .sq:hover .piece{ transform:translateY(-3px) scale(1.05); }
 
+  .sq.premove{ box-shadow:inset 0 0 0 100px rgba(64,98,158,.55); }
+  .sq .dot-hint.pre{ background:rgba(48,82,140,.6); }
+  .sq .ring-hint.pre{ border-color:rgba(48,82,140,.65); }
   .sq.last-from::after, .sq.last-to::after{
     content:""; position:absolute; inset:0;
     background:rgba(201,162,75,.28);
@@ -771,7 +774,7 @@
     <button id="bossBtn">🙈 Boss Key</button>
   </div>
 
-  <div class="hint-line">Click a piece, then a highlighted square. Boss walking by? Tap <kbd>Esc</kbd>.</div>
+  <div class="hint-line">Click a piece, then a highlighted square. Pre-move while your opponent thinks; right-click cancels. Boss walking by? Tap <kbd>Esc</kbd>.</div>
 </div>
 
 <div id="curtains">
@@ -1575,7 +1578,7 @@ function sanForMove(board, move, sideLegalMoves){
     els.forEach(function(sq){
       var r = +sq.dataset.r, c = +sq.dataset.c;
       var piece = state.board[r][c];
-      sq.classList.remove('piece-w','piece-b','last-from','last-to','selected','king-check','pop');
+      sq.classList.remove('piece-w','piece-b','last-from','last-to','selected','king-check','pop','premove');
       sq.innerHTML = '';
       if (piece){
         var span = document.createElement('span');
@@ -1589,6 +1592,8 @@ function sanForMove(board, move, sideLegalMoves){
         if (lastMove.to[0]===r && lastMove.to[1]===c) sq.classList.add('last-to');
       }
       if (selected && selected[0]===r && selected[1]===c) sq.classList.add('selected');
+      if (preSelected && preSelected[0]===r && preSelected[1]===c) sq.classList.add('selected');
+      if (premove && ((premove.from[0]===r && premove.from[1]===c) || (premove.to[0]===r && premove.to[1]===c))) sq.classList.add('premove');
       if (status.inCheck && kingPos && kingPos[0]===r && kingPos[1]===c) sq.classList.add('king-check');
       if (animateSquares && animateSquares.some(function(p){ return p[0]===r && p[1]===c; })) sq.classList.add('pop');
     });
@@ -1598,6 +1603,15 @@ function sanForMove(board, move, sideLegalMoves){
         if (!el) return;
         var hint = document.createElement('div');
         hint.className = (m.capture || m.enPassant) ? 'ring-hint' : 'dot-hint';
+        el.appendChild(hint);
+      });
+    }
+    if (preSelected){
+      premoveTargets(preSelected[0], preSelected[1]).forEach(function(to){
+        var el = boardInnerEl.querySelector('.sq[data-r="'+to[0]+'"][data-c="'+to[1]+'"]');
+        if (!el) return;
+        var hint = document.createElement('div');
+        hint.className = (state.board[to[0]][to[1]] ? 'ring-hint' : 'dot-hint') + ' pre';
         el.appendChild(hint);
       });
     }
@@ -1614,7 +1628,7 @@ function sanForMove(board, move, sideLegalMoves){
     if (review && review.open){
       statusTextEl.textContent = review.retry ? 'Retry — find a better move' : 'Game review';
     } else if (aiThinking){
-      statusTextEl.textContent = currentBot.name + ' is thinking…';
+      statusTextEl.textContent = currentBot.name + ' is thinking…' + (premove ? ' · pre-move set' : '');
     } else if (status.over){
       statusTextEl.textContent = status.reason === 'checkmate' ? 'Checkmate' : (status.reason === 'stalemate' ? 'Stalemate' : 'Draw');
     } else if (status.inCheck){
@@ -1721,13 +1735,88 @@ function sanForMove(board, move, sideLegalMoves){
     persist();
 
     if (status.over){
+      clearPremove();
       endGame();
       return;
     }
     if (state.turn === 'b'){
       aiTurn();
+    } else if (premove){
+      var queued = premove;
+      premove = null;
+      setTimeout(function(){ playPremove(queued); }, 90);
     }
   }
+
+  // ---- Pre-moves: queue one move while the opponent is thinking ----
+  // Destinations are judged by piece geometry only (the opponent may still
+  // capture, block or vacate squares); real legality is checked when it plays.
+  var premove = null, preSelected = null;
+  function premoveTargets(r, c){
+    var b = state.board, p = b[r][c], out = [];
+    if (!p || p[0] !== 'w') return out;
+    function own(rr, cc){ var q = b[rr][cc]; return q && q[0] === 'w'; }
+    function add(rr, cc){
+      if (rr < 0 || rr > 7 || cc < 0 || cc > 7 || own(rr, cc)) return;
+      if (!out.some(function(s){ return s[0] === rr && s[1] === cc; })) out.push([rr, cc]);
+    }
+    var t = p[1];
+    if (t === 'N') KNIGHT_OFFSETS.forEach(function(d){ add(r+d[0], c+d[1]); });
+    else if (t === 'K'){
+      KING_OFFSETS.forEach(function(d){ add(r+d[0], c+d[1]); });
+      if (r === 7 && c === 4){
+        if (state.castling.wK) add(7, 6);
+        if (state.castling.wQ) add(7, 2);
+      }
+    } else if (t === 'P'){
+      add(r-1, c);
+      if (r === 6 && !own(5, c)) add(4, c);
+      add(r-1, c-1);
+      add(r-1, c+1);
+    } else {
+      SLIDE_DIRS[t].forEach(function(d){
+        for (var rr = r+d[0], cc = c+d[1]; rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && !own(rr, cc); rr += d[0], cc += d[1]) add(rr, cc);
+      });
+    }
+    return out;
+  }
+  function clearPremove(){ premove = null; preSelected = null; }
+  function onPremoveClick(r, c){
+    var piece = state.board[r][c];
+    if (preSelected){
+      if (preSelected[0] === r && preSelected[1] === c){ preSelected = null; render(); return; }
+      if (premoveTargets(preSelected[0], preSelected[1]).some(function(s){ return s[0] === r && s[1] === c; })){
+        premove = { from: preSelected, to: [r, c] };
+        preSelected = null;
+        showQuip('Pre-move set: ' + toAlg(premove.from[0], premove.from[1]) + '→' + toAlg(r, c) + '. Right-click the board to cancel.');
+        render();
+        return;
+      }
+    }
+    if (premove && premove.from[0] === r && premove.from[1] === c){ clearPremove(); render(); return; }
+    if (piece && piece[0] === 'w'){ premove = null; preSelected = [r, c]; }
+    else clearPremove();
+    render();
+  }
+  function playPremove(pm){
+    if (status.over || state.turn !== 'w' || aiThinking || (review && review.open)) return;
+    var options = status.moves.filter(function(m){
+      return m.from[0] === pm.from[0] && m.from[1] === pm.from[1] && m.to[0] === pm.to[0] && m.to[1] === pm.to[1];
+    });
+    if (!options.length){
+      showQuip('Pre-move cancelled — ' + toAlg(pm.from[0], pm.from[1]) + '→' + toAlg(pm.to[0], pm.to[1]) + ' isn’t legal after that.');
+      render();
+      return;
+    }
+    applyMove(options.filter(function(m){ return !m.promotion || m.promotion === 'Q'; })[0], true);
+  }
+  boardInnerEl.addEventListener('contextmenu', function(e){
+    if (!premove && !preSelected) return;
+    e.preventDefault();
+    clearPremove();
+    showQuip('Pre-move cancelled.');
+    render();
+  });
 
   // The search runs in a Web Worker built from the #engine script, so the
   // stronger bosses can think for seconds without freezing the page. Each
@@ -1821,6 +1910,7 @@ function sanForMove(board, move, sideLegalMoves){
 
   function newGame(){
     closeReview(true);
+    clearPremove();
     cancelAi();
     state = newState();
     selected = null;
@@ -1834,8 +1924,8 @@ function sanForMove(board, move, sideLegalMoves){
 
   function onSquareClick(e){
     if (review && review.open){ onReviewSquareClick(+e.currentTarget.dataset.r, +e.currentTarget.dataset.c); return; }
-    if (aiThinking || status.over) return;
-    if (state.turn !== 'w') return;
+    if (status.over) return;
+    if (aiThinking || state.turn !== 'w'){ onPremoveClick(+e.currentTarget.dataset.r, +e.currentTarget.dataset.c); return; }
     var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
     var piece = state.board[r][c];
 
@@ -2553,7 +2643,7 @@ function sanForMove(board, move, sideLegalMoves){
     }
     boardInnerEl.querySelectorAll('.sq').forEach(function(sq){
       var r = +sq.dataset.r, c = +sq.dataset.c, piece = pos.board[r][c];
-      sq.classList.remove('piece-w','piece-b','last-from','last-to','selected','king-check','pop');
+      sq.classList.remove('piece-w','piece-b','last-from','last-to','selected','king-check','pop','premove');
       sq.innerHTML = '';
       if (piece){
         var span = document.createElement('span');
