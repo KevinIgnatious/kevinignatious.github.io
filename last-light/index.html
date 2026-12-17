@@ -53,6 +53,14 @@
   .stats { font-size: 20px; line-height: 1.8; color: #ccc; }
   .stats b { color: #f2d16b; }
   #pause, #over { display: none; }
+  .ctrl { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  .controls h3 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 14px; color: #f2d16b; letter-spacing: 2px; font-weight: 700; }
+  #gfx { margin-top: 14px; font: inherit; font-size: 14px; color: #ddd; background: rgba(255,255,255,.08); border: 1px solid #555; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+  #gfx:hover { background: rgba(255,255,255,.16); }
+  #prompt b.btn { display: inline-block; min-width: 1.3em; color: #f0a0e6; }
+  .padonly { display: none; }
+  body.pad .padonly { display: inline; }
+  body.pad .kbonly { display: none; }
   #mobile { display: none; color: #f88; margin-top: 14px; }
 </style>
 </head>
@@ -76,7 +84,9 @@
 <div id="menu" class="screen">
   <h1>LAST LIGHT</h1>
   <h2>Hold the outpost. Survive the night.</h2>
+  <div class="ctrl">
   <div class="controls">
+    <h3>KEYBOARD &amp; MOUSE</h3>
     <b>WASD</b><span>Move</span>
     <b>Mouse</b><span>Look</span>
     <b>Left click</b><span>Fire</span>
@@ -89,19 +99,34 @@
     <b>1 / 2 / Wheel</b><span>Switch weapon</span>
     <b>Esc</b><span>Pause</span>
   </div>
+  <div class="controls">
+    <h3>CONTROLLER (PS5 / XBOX)</h3>
+    <b>Left stick</b><span>Move (click L3 to sprint)</span>
+    <b>Right stick</b><span>Look</span>
+    <b>R2 / L2</b><span>Fire / aim down sights</span>
+    <b>&#9633; Square</b><span>Reload, or buy / use</span>
+    <b>&#10005; Cross</b><span>Buy / use (hold to rebuild)</span>
+    <b>&#9675; Circle / R3</b><span>Knife</span>
+    <b>R1 / L1</b><span>Throw grenade</span>
+    <b>&#9651; Triangle</b><span>Switch weapon</span>
+    <b>Options</b><span>Pause</span>
+  </div>
+  </div>
+  <div class="tips">Plug in your controller (USB or Bluetooth) and press any button so the browser can see it.</div>
   <div class="tips">Earn points by shooting the dead. Buy weapons off the walls, clear debris to open new rooms,
   restore the power to wake the tonic machines and the Forge, and gamble at the Mystery Crate.
   Rebuild the window barriers to slow them down. Headshots pay more.</div>
-  <div class="go">Click to deploy</div>
+  <div class="go"><span class="kbonly">Click to deploy</span><span class="padonly">Press &#10005; to deploy</span></div>
+  <button id="gfx" type="button">Graphics: High</button>
   <div id="best" class="tips"></div>
   <div id="mobile">This game needs a keyboard and mouse.</div>
 </div>
-<div id="pause" class="screen"><h1 style="font-size:60px">PAUSED</h1><div class="go">Click to resume</div></div>
+<div id="pause" class="screen"><h1 style="font-size:60px">PAUSED</h1><div class="go"><span class="kbonly">Click to resume</span><span class="padonly">Press &#10005; to resume</span></div></div>
 <div id="over" class="screen">
   <h1 style="font-size:66px">YOU DIED</h1>
   <h2 id="survived"></h2>
   <div class="stats" id="stats"></div>
-  <div class="go">Click to try again</div>
+  <div class="go"><span class="kbonly">Click to try again</span><span class="padonly">Press &#10005; to try again</span></div>
 </div>
 
 <script type="module" src="game.js"></script>
