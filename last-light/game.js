@@ -1495,7 +1495,7 @@ addEventListener('wheel', e => {
   player.cur = (player.cur + 1) % player.weapons.length; weaponChanged();
 });
 addEventListener('mousemove', e => {
-  if (document.pointerLockElement !== renderer.domElement || !canPlay()) return;
+  if ((document.pointerLockElement !== renderer.domElement && !state.noLock) || !canPlay()) return;
   // browsers sometimes report a bogus jump right after pointer lock; ignore it
   if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
   const sens = 0.0022 * (player.ads > 0.5 ? 0.6 : 1);
@@ -1508,7 +1508,8 @@ function lock() { try { const p = renderer.domElement.requestPointerLock(); if (
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (locked && state.started && !state.over) { state.running = true; $('pause').style.display = 'none'; }
-  if (!locked && state.started && !state.over && !DEBUG) { state.running = false; $('pause').style.display = 'flex'; mouseDown = false; adsHeld = false; }
+  if (locked) state.noLock = false;
+  if (!locked && state.started && !state.over && !DEBUG && !state.noLock) { state.running = false; $('pause').style.display = 'flex'; mouseDown = false; adsHeld = false; }
 });
 $('menu').addEventListener('click', () => {
   initAudio();
@@ -1516,12 +1517,20 @@ $('menu').addEventListener('click', () => {
   state.started = true;
   if (DEBUG) state.running = true;
   lock();
+  // some embedded viewers refuse pointer lock: fall back to plain mouse look so the game still runs
+  setTimeout(() => {
+    if (document.pointerLockElement !== renderer.domElement && !state.over) {
+      state.noLock = true; state.running = true;
+      announce('Mouse capture unavailable: move the mouse inside the window to look', '#ccc');
+    }
+  }, 700);
   if (state.round === 0) setTimeout(() => startRound(1), 2500);
 });
 $('pause').addEventListener('click', () => { initAudio(); lock(); });
 $('over').addEventListener('click', () => location.reload());
 if (matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches) $('mobile').style.display = 'block';
-const best = +localStorage.getItem('lastlight_best') || 0;
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } } };
+const best = +store.get('lastlight_best') || 0;
 if (best) $('best').textContent = `Best: round ${best}`;
 
 // ---------------------------------------------------------------------------
@@ -1558,8 +1567,8 @@ function updateRounds(dt) {
 function gameOver() {
   state.over = true; state.running = false;
   document.exitPointerLock?.();
-  const prevBest = +localStorage.getItem('lastlight_best') || 0;
-  if (state.round > prevBest) localStorage.setItem('lastlight_best', state.round);
+  const prevBest = +store.get('lastlight_best') || 0;
+  if (state.round > prevBest) store.set('lastlight_best', state.round);
   sTone({ type: 'sawtooth', f0: 220, f1: 40, dur: 2.5, peak: 0.2 });
   setTimeout(() => {
     $('survived').textContent = `You survived ${state.round} round${state.round === 1 ? '' : 's'}`;
