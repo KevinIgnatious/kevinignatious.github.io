@@ -32,6 +32,8 @@
   #weapon { position: absolute; right: 34px; bottom: 30px; text-align: right; text-shadow: 2px 2px 0 #000; }
   #wname { font-size: 18px; color: #ddd; letter-spacing: 1px; }
   #wname.forged { color: #c79bff; }
+  #wname.ascended { color: #ffb347; text-shadow: 0 0 8px rgba(255,140,0,.7), 2px 2px 0 #000; }
+  #captured { font-size: 18px; color: #7fe8ff; letter-spacing: 3px; }
   #ammo { font-size: 40px; font-weight: 800; }
   #ammo small { font-size: 22px; color: #aaa; }
   #ammo.low { color: #ff5a3c; }
@@ -57,6 +59,9 @@
   .ctrl { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
   .controls h3 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 14px; color: #f2d16b; letter-spacing: 2px; font-weight: 700; }
   #gfx { margin-top: 14px; font: inherit; font-size: 14px; color: #ddd; background: rgba(255,255,255,.08); border: 1px solid #555; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+  .audio { display: flex; gap: 18px; margin-top: 14px; font-size: 13px; color: #bbb; cursor: default; padding: 8px 14px; background: rgba(0,0,0,.35); border-radius: 8px; }
+  .audio label { display: flex; align-items: center; gap: 6px; }
+  .audio input { width: 90px; accent-color: #c21414; cursor: pointer; }
   #gfx:hover { background: rgba(255,255,255,.16); }
   #prompt b.btn { display: inline-block; min-width: 1.3em; color: #f0a0e6; }
   .padonly { display: none; }
@@ -80,7 +85,7 @@
   <div id="pops"></div>
   <div id="points">500</div>
   <div id="round"></div>
-  <div id="weapon"><div id="wname"></div><div id="ammo"></div><div id="nades"></div></div>
+  <div id="weapon"><div id="wname"></div><div id="ammo"></div><div id="nades"></div><div id="captured"></div></div>
 </div>
 
 <div id="menu" class="screen">
@@ -119,12 +124,14 @@
   <div class="tips">Earn points by shooting the dead. Buy weapons off the walls, clear debris to open new rooms,
   restore the power to wake the tonic machines and the Forge, and gamble at the Mystery Crate.
   Rebuild the window barriers to slow them down. Headshots pay more.</div>
+  <div class="tips">Rare crate prize: the <b>Vortex Siphon</b>. Hold fire to drag the dead into its chamber, then aim (right click / L2) to fire them back out.</div>
   <div class="go"><span class="kbonly">Click to deploy</span><span class="padonly">Press &#10005; to deploy</span></div>
   <button id="gfx" type="button">Graphics: High</button>
+  <div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div>
   <div id="best" class="tips"></div>
   <div id="mobile">This game needs a keyboard and mouse.</div>
 </div>
-<div id="pause" class="screen"><h1 style="font-size:60px">PAUSED</h1><div class="go"><span class="kbonly">Click to resume</span><span class="padonly">Press &#10005; to resume</span></div></div>
+<div id="pause" class="screen"><h1 style="font-size:60px">PAUSED</h1><div class="go"><span class="kbonly">Click to resume</span><span class="padonly">Press &#10005; to resume</span></div><div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div></div>
 <div id="over" class="screen">
   <h1 style="font-size:66px">YOU DIED</h1>
   <h2 id="survived"></h2>
