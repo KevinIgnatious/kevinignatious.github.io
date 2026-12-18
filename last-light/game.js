@@ -609,7 +609,8 @@ const SFX = {
     if (!AU.ctx || AU.budget < 1) return;
     const dx = pos.x - camera.position.x, dz = pos.z - camera.position.z;
     if (dx * dx + dz * dz > 144) return;
-    AU.budget--;
+    if (kind !== 'brute') AU.budget--;
+    if (kind === 'brute') { const d = spatial(_au.copy(pos).setY(0.1)); sTone({ f0: 70, f1: 30, dur: 0.25, peak: 0.9, dest: d }); sNoise({ dur: 0.15, freq: 200, peak: 0.7, dest: d }); const dd = Math.sqrt(dx * dx + dz * dz); state.shake = Math.max(state.shake, 0.07 * (1 - dd / 12)); return; }
     sNoise({ dur: kind === 'walker' ? 0.09 : 0.06, freq: kind === 'walker' ? 260 : 420, peak: kind === 'walker' ? 0.3 : 0.38, dest: spatial(_au.copy(pos).setY(0.1)) });
   },
   death(pos) {
@@ -619,6 +620,20 @@ const SFX = {
     sTone({ type: 'sawtooth', f0, f1: f0 * 0.45, dur: 0.5 + rnd() * 0.3, peak: 0.16, attack: 0.03, dest: d });
     sNoise({ dur: 0.35, type: 'bandpass', freq: 500, q: 3, peak: 0.35, dest: d, delay: 0.05 });
   },
+  roar(pos, big = 1) {
+    if (!AU.ctx) return;
+    const c = AU.ctx, t0 = c.currentTime, dur = 1.1 * big + 0.4, dest = spatial(pos);
+    for (const f0 of [48, 73]) {
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f0 * 1.35, t0 + dur * 0.3); o.frequency.linearRampToValueAtTime(f0 * 0.7, t0 + dur);
+      const vib = c.createOscillator(); vib.frequency.value = 17; const vg = c.createGain(); vg.gain.value = f0 * 0.12; vib.connect(vg); vg.connect(o.frequency);
+      const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 700; fl.Q.value = 5;
+      o.connect(fl); fl.connect(envGain(t0, 0.08, 0.55 * big, dur, dest));
+      o.start(t0); vib.start(t0); o.stop(t0 + dur + 0.2); vib.stop(t0 + dur + 0.2);
+    }
+    sNoise({ dur, type: 'bandpass', freq: 450, q: 2, peak: 0.6 * big, attack: 0.08, dest });
+  },
+  slam(pos) { if (!AU.ctx) return; const d = spatial(pos); sTone({ f0: 90, f1: 22, dur: 0.8, peak: 1.3, dest: d }); sNoise({ dur: 0.7, freq: 500, peak: 1.2, dest: d }); sNoise({ dur: 0.2, type: 'bandpass', freq: 1500, peak: 0.6, dest: d, delay: 0.03 }); },
   burst(pos) { if (!AU.ctx) return; const d = spatial(pos); sNoise({ dur: 0.5, freq: 1200, peak: 0.8, dest: d }); sTone({ f0: 90, f1: 30, dur: 0.35, peak: 0.5, dest: d }); for (let i = 0; i < 5; i++) sNoise({ dur: 0.03, type: 'highpass', freq: 3000, peak: 0.25, dest: d, delay: 0.08 + rnd() * 0.4 }); },
   vortex(on) {
     if (!AU.ctx) return;
@@ -724,7 +739,7 @@ function updateAudio(dt) {
   if (state.started && !state.over) Music.on = true;
   let near = 0;
   for (const z of zombies) if (!z.dead && z.state === 'chase' && Math.abs(z.pos.x - player.pos.x) + Math.abs(z.pos.z - player.pos.z) < 14) near++;
-  Music.target = player.downed ? 0.05 : state.round === 0 || state.betweenT > 0 ? 0.12 : Math.min(1, 0.32 + near * 0.07 + Math.min(0.2, state.round * 0.015));
+  Music.target = player.downed ? 0.05 : state.round === 0 || state.betweenT > 0 ? 0.12 : Math.min(1, 0.32 + near * 0.07 + Math.min(0.2, state.round * 0.015) + (zombies.some(z => z.boss && !z.dead) ? 0.6 : 0));
   Music.update(dt);
   const duck = state.running ? 1 : 0.35;
   if (duck !== AU.duck) { AU.duck = duck; applyVolume(); }
@@ -980,7 +995,7 @@ const state = {
   started: false, running: false, over: false, time: 0,
   round: 0, toSpawn: 0, spawned: 0, spawnT: 0, betweenT: 0, zHP: 150,
   power: false, instaT: 0, doubleT: 0, drops: 0, shake: 0,
-  kills: 0, heads: 0, earned: 0, doors: 0,
+  kills: 0, heads: 0, earned: 0, doors: 0, bossRound: false, bosses: 0,
 };
 
 // doors
@@ -1515,27 +1530,38 @@ let hitMeshes = [];
 class Zombie {
   constructor(win, hp, kind) {
     this.win = win; this.hp = hp; this.kind = kind;
-    this.speed = kind === 'walker' ? 1.5 + rnd() * 0.5 : kind === 'runner' ? 3.6 + rnd() * 0.6 : 5.0 + rnd() * 0.5;
+    this.speed = kind === 'brute' ? 1.7 : kind === 'wanderer' ? 3.9 : kind === 'walker' ? 1.5 + rnd() * 0.5 : kind === 'runner' ? 3.6 + rnd() * 0.6 : 5.0 + rnd() * 0.5;
+    this.maxHp = hp; this.chargeCool = 4; this.chargeT = 0; this.boss = kind === 'brute' || kind === 'wanderer'; this.leapT = 0;
     this.state = 'approach'; this.t = 0; this.losT = 0; this.los = false; this.attackT = 0; this.atkCool = 0; this.groanT = 1 + rnd() * 4;
     this.phase = rnd() * 6; this.dead = false; this.deadT = 0; this.stuckT = 0; this.lastPos = new THREE.Vector3();
     const root = new THREE.Group(); this.root = root;
-    const skin = pick(ZMAT.skin), shirt = pick(ZMAT.shirt), pants = pick(ZMAT.pants);
-    const s = 0.92 + rnd() * 0.16; root.scale.setScalar(s);
+    const W8 = kind === 'wanderer' && wandererMats();
+    const skin = W8 ? W8.skin : pick(ZMAT.skin), shirt = W8 ? W8.jacket : pick(ZMAT.shirt), pants = W8 ? W8.jeans : pick(ZMAT.pants);
+    const s = kind === 'brute' ? 1.65 : kind === 'wanderer' ? 1.25 : 0.92 + rnd() * 0.16; root.scale.setScalar(s);
     this.legL = new THREE.Mesh(ZG.leg, pants); this.legL.position.set(-0.15, 0.88, 0);
     this.legR = new THREE.Mesh(ZG.leg, pants); this.legR.position.set(0.15, 0.88, 0);
-    this.upper = new THREE.Group(); this.upper.position.y = 0.88; this.lean = kind === 'walker' ? 0.15 : 0.35; this.upper.rotation.x = this.lean; this.flinch = 0;
+    this.upper = new THREE.Group(); this.upper.position.y = 0.88; this.lean = kind === 'walker' ? 0.15 : kind === 'brute' ? 0.25 : 0.35; this.upper.rotation.x = this.lean; this.flinch = 0;
     this.torso = new THREE.Mesh(ZG.torso, shirt);
     this.head = new THREE.Mesh(ZG.head, skin); this.head.position.y = 0.8;
-    const eyeM = kind === 'sprinter' ? ZMAT.eyeRed : ZMAT.eye;
+    const eyeM = kind === 'sprinter' || kind === 'brute' ? ZMAT.eyeRed : ZMAT.eye;
     const eyes = new THREE.Mesh(ZG.eyes, eyeM); eyes.position.set(0, 0.22, 0.185); this.head.add(eyes);
     const mouth = new THREE.Mesh(ZG.mouth, ZMAT.mouth); mouth.position.set(0, 0.08, 0.185); this.head.add(mouth);
-    if (rnd() < 0.6) { const hair = new THREE.Mesh(ZG.hair, ZMAT.hair); hair.position.y = 0.37; hair.scale.y = 0.5 + rnd(); this.head.add(hair); }
+    if (W8) this.head.material = W8.headMats;
+    if (!W8 && rnd() < 0.6) { const hair = new THREE.Mesh(ZG.hair, ZMAT.hair); hair.position.y = 0.37; hair.scale.y = 0.5 + rnd(); this.head.add(hair); }
     this.head.rotation.z = (rnd() - 0.5) * 0.3;
     this.armL = new THREE.Mesh(ZG.arm, rnd() < 0.5 ? skin : shirt); this.armL.position.set(-0.4, 0.72, 0);
     this.armR = new THREE.Mesh(ZG.arm, rnd() < 0.5 ? skin : shirt); this.armR.position.set(0.4, 0.72, 0);
     this.upper.add(this.torso, this.head, this.armL, this.armR);
     root.add(this.legL, this.legR, this.upper);
     this.parts = [this.legL, this.legR, this.torso, this.head, this.armL, this.armR];
+    if (kind === 'brute') { // scrap-metal armour bolted on
+      const A = MAT.darkMetal, R = MAT.rust;
+      this.parts.push(addBox(this.torso, 0.62, 0.5, 0.12, A, 0, 0.12, 0.2), addBox(this.torso, 0.5, 0.4, 0.1, R, 0, 0.05, -0.2));
+      this.parts.push(addBox(this.armL, 0.3, 0.14, 0.32, R, 0, 0.32, 0), addBox(this.armR, 0.3, 0.14, 0.32, R, 0, 0.32, 0));
+      this.parts.push(addBox(this.head, 0.44, 0.16, 0.44, A, 0, 0.36, 0), addBox(this.head, 0.06, 0.1, 0.1, A, 0, 0.2, 0.22));
+      this.parts.push(addBox(this.legL, 0.22, 0.3, 0.06, A, 0, -0.45, 0.13), addBox(this.legR, 0.22, 0.3, 0.06, A, 0, -0.45, 0.13));
+    }
+    if (kind === 'wanderer') dressWanderer(this);
     for (const p of this.parts) { p.userData.z = this; p.userData.part = p === this.head ? 'head' : 'body'; p.castShadow = HIGH && p !== this.armL && p !== this.armR; }
     root.position.copy(win.spawn).add(new THREE.Vector3((rnd() - 0.5) * 3, 0, (rnd() - 0.5) * 3));
     this.yaw = 0;
@@ -1592,7 +1618,7 @@ function updateZombie(z, dt) {
   let moveX = 0, moveZ = 0, speed = z.speed, faceX = dx, faceZ = dz, moving = false;
 
   z.groanT -= dt;
-  if (z.groanT <= 0) { z.groanT = 2 + rnd() * 5; if (dist < 30) SFX.groan(_v.copy(zp).setY(1.6), z.kind !== 'walker'); }
+  if (z.groanT <= 0) { z.groanT = 2 + rnd() * 5; if (dist < 30) { if (z.kind === 'brute') SFX.roar(_v.copy(zp).setY(2.2), 0.6); else SFX.groan(_v.copy(zp).setY(1.6), z.kind !== 'walker'); } }
   z.atkCool -= dt;
   if (z.flinch > 0) { z.flinch -= dt; speed *= 0.35; }
   z.upper.rotation.x = z.lean - Math.max(0, z.flinch) * 2.4;
@@ -1610,7 +1636,8 @@ function updateZombie(z, dt) {
       z.armL.rotation.x = -1.2 + Math.sin(state.time * 9) * 0.5; z.armR.rotation.x = -1.2 - Math.sin(state.time * 9) * 0.5;
       if (z.t <= 0) {
         z.t = z.kind === 'walker' ? 1.4 : 0.85;
-        w.boards--; setBoards(w); SFX.tear(w.center);
+        if (z.kind === 'brute') { w.boards = 0; state.shake = Math.max(state.shake, 0.15); } else w.boards--;
+        setBoards(w); SFX.tear(w.center);
         particles.emit(_v.copy(w.center).setY(1.6), 14, 0x6b4a2a, 3, 0.8, 9, 1);
       }
     } else if (w.climbing <= 0 || z.t < -0.7) { z.state = 'climb'; z.t = 0; w.climbing++; z.climbFrom = zp.clone(); }
@@ -1623,6 +1650,34 @@ function updateZombie(z, dt) {
     faceX = z.win.inside.x - z.climbFrom.x; faceZ = z.win.inside.z - z.climbFrom.z;
     if (t >= 1) { z.state = 'chase'; zp.y = 0; z.win.climbing = Math.max(0, z.win.climbing - 1); }
   } else if (z.state === 'chase') {
+    if (z.kind === 'wanderer') {
+      z.chargeCool -= dt;
+      if (z.leapT > 0) {
+        z.leapT -= dt; const t = Math.min(1, 1 - z.leapT / z.leapDur);
+        zp.lerpVectors(z.leapFrom, z.leapTo, t); zp.y = Math.sin(t * Math.PI) * 2.0;
+        z.armL.rotation.x = z.armR.rotation.x = -2.4; z.legL.rotation.x = 0.9; z.legR.rotation.x = -0.4; z.upper.rotation.x = 0.5;
+        z.root.rotation.y = z.yaw;
+        if (z.leapT <= 0) wandererLand(z);
+        return;
+      }
+      if (z.chargeCool <= 0 && z.los && dist > 4 && dist < 12 && !player.downed) {
+        z.leapFrom = zp.clone(); z.leapTo = _v.set(-dx, 0, -dz).normalize().multiplyScalar(1.1).add(P).clone(); z.leapTo.y = 0;
+        z.leapT = z.leapDur = 0.8; z.chargeCool = 4 + rnd() * 2.5;
+        z.yaw = Math.atan2(dx, dz); SFX.roar(_v.copy(zp).setY(2), 0.5);
+        return;
+      }
+    }
+    if (z.kind === 'brute') {
+      z.chargeCool -= dt;
+      if (z.chargeT > 0) {
+        z.chargeT -= dt; speed = 7.5;
+        if (dist < 1.6) { z.chargeT = 0; bruteSlam(z, 0.7); }
+      } else if (z.chargeCool <= 0 && z.los && dist > 5 && dist < 16) {
+        z.chargeT = 1.6; z.chargeCool = 6 + rnd() * 3; SFX.roar(_v.copy(zp).setY(2.2), 1); announce('IT CHARGES!', '#ff5030');
+      }
+      if (z.slamT > 0) { z.slamT -= dt; speed = 0; if (z.slamT <= 0) bruteSlamHit(z); }
+      else if (dist < 2.1 && z.atkCool <= 0 && !player.downed) bruteSlam(z, 0.75);
+    } else
     if (dist < 1.25 && !player.downed) {
       if (z.atkCool <= 0 && z.attackT <= 0) { z.attackT = 0.45; z.atkCool = 1.15; SFX.swipe(_v.copy(zp).setY(1.4)); }
       speed *= 0.25;
@@ -1676,10 +1731,18 @@ function updateZombie(z, dt) {
     }
     z.upper.rotation.z = Math.sin(z.phase * 0.5) * 0.08;
   }
+  if (z.kind === 'brute') {
+    if (z.slamT > 0) { const k = 1 - z.slamT / z.slamDur; const up = k < 0.75 ? k / 0.75 : 1 - (k - 0.75) / 0.25 * 1.4; z.armL.rotation.x = z.armR.rotation.x = -3.0 * up; z.upper.rotation.x = z.lean - up * 0.35 + (k > 0.75 ? 0.5 : 0); }
+    else if (z.chargeT > 0) { z.upper.rotation.x = 0.8; z.armL.rotation.x = z.armR.rotation.x = 0.6; }
+  }
   // stuck detection while chasing
   if (z.state === 'chase') {
     z.stuckT += dt;
     if (z.stuckT > 5) {
+      if (z.boss && z.lastPos.distanceTo(zp) < 1.0 && dist > 6) {
+        const w = windows.filter(w => activeZones.has(w.zone)).sort((a, b) => a.inside.distanceTo(P) - b.inside.distanceTo(P))[0];
+        if (w) zp.copy(w.inside);
+      } else
       if (z.lastPos.distanceTo(zp) < 1.0 && dist > 6) { // respawn at a window
         hitMeshes = hitMeshes.filter(m => m.userData.z !== z); scene.remove(z.root); z.removed = true; z.dead = true; z.respawn = true;
         state.spawned--; return;
@@ -1707,16 +1770,130 @@ function separateZombies() {
   for (const z of zombies) {
     if (z.dead || z.state !== 'chase') continue;
     const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
-    if (d < 0.75 && d > 1e-4) { z.pos.x = player.pos.x + dx / d * 0.75; z.pos.z = player.pos.z + dz / d * 0.75; collide(z.pos, 0.33, 'z'); }
+    const rr = z.kind === 'brute' ? 1.15 : z.boss ? 0.9 : 0.75;
+    if (d < rr && d > 1e-4) { z.pos.x = player.pos.x + dx / d * rr; z.pos.z = player.pos.z + dz / d * rr; collide(z.pos, 0.33, 'z'); }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The Brute: a boss every fourth round
+// ---------------------------------------------------------------------------
+function bruteSlam(z, dur) { z.slamT = z.slamDur = dur; z.atkCool = 2.2; }
+function bruteSlamHit(z) {
+  const at = _v.copy(z.pos); at.x += Math.sin(z.yaw) * 1.2; at.z += Math.cos(z.yaw) * 1.2; at.y = 0.1;
+  SFX.slam(at);
+  particles.emit(at, 60, 0x6a5a48, 6, 0.8, 9, 1.4);
+  particles.emit(at, 30, 0x333333, 3, 1.2, 1, 1.4);
+  const d = Math.hypot(player.pos.x - at.x, player.pos.z - at.z);
+  state.shake = Math.max(state.shake, Math.max(0.1, 0.6 - d * 0.06)); rumble(1, 0.9, 400);
+  if (d < 2.8 && !player.downed) {
+    hurtPlayer(state.round > 15 ? 85 : 70);
+    _v2.set(player.pos.x - z.pos.x, 0, player.pos.z - z.pos.z).normalize();
+    player.vel.addScaledVector(_v2, 14); player.viewPitch += 0.12;
+  }
+}
+
+// The Wanderer: a mini boss in an olive bomber jacket, white tee and jeans, with a big mop of dark curls
+let _wmats = null;
+function wandererMats() {
+  if (_wmats) return _wmats;
+  const SK = '#7c5641';
+  const skin = new THREE.MeshLambertMaterial({ map: makeTex(64, (g, s) => {
+    g.fillStyle = SK; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 4; i++) { const x = rnd() * s, y = rnd() * s, r = 6 + rnd() * 8; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(60,40,50,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    for (let i = 0; i < 200; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.12})`; g.fillRect(rnd() * s, rnd() * s, 1, 1); }
+  }) });
+  const face = new THREE.MeshLambertMaterial({ map: makeTex(64, (g, s) => {
+    g.fillStyle = SK; g.fillRect(0, 0, s, s);
+    // hairline, brows, nose shadow, thin moustache and a narrow chin beard
+    g.fillStyle = '#16110d'; g.fillRect(0, 0, s, 5); g.fillRect(0, 0, 4, 14); g.fillRect(s - 4, 0, 4, 14);
+    g.fillRect(12, 18, 15, 4); g.fillRect(37, 18, 15, 4);
+    g.fillStyle = 'rgba(40,22,14,0.55)'; g.fillRect(29, 30, 6, 12);
+    g.fillStyle = 'rgba(20,14,10,0.85)'; g.fillRect(22, 44, 20, 2); g.fillRect(21, 46, 3, 4); g.fillRect(40, 46, 3, 4);
+    g.fillRect(27, 55, 10, 9); g.fillRect(24, 58, 16, 6);
+    g.fillStyle = 'rgba(90,10,10,0.6)'; g.fillRect(44, 34, 3, 10); g.fillRect(14, 50, 2, 7);
+  }) });
+  const hair = new THREE.MeshLambertMaterial({ map: makeTex(32, (g, s) => {
+    g.fillStyle = '#2e2117'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 40; i++) { g.strokeStyle = rnd() < 0.5 ? '#46321f' : '#140e0a'; g.lineWidth = 1.5; g.beginPath(); g.arc(rnd() * s, rnd() * s, 2 + rnd() * 3, rnd() * 6, rnd() * 6 + 3); g.stroke(); }
+  }) });
+  _wmats = {
+    skin, hair,
+    headMats: [skin, skin, hair, skin, face, skin],
+    jacket: new THREE.MeshLambertMaterial({ map: grimeTex('#56603f', 3, 2) }),
+    jacketDark: new THREE.MeshLambertMaterial({ color: 0x3b4430 }),
+    tee: new THREE.MeshLambertMaterial({ map: grimeTex('#d6d3cb', 4, 1) }),
+    jeans: new THREE.MeshLambertMaterial({ map: grimeTex('#3f5d8a', 2, 2) }),
+    patch: [0x2a2a2a, 0x8a2a20, 0x3c4a6a].map(c => new THREE.MeshLambertMaterial({ color: c })),
+    eye: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9dff5a).multiplyScalar(1.15) }),
+  };
+  return _wmats;
+}
+function dressWanderer(z) {
+  const M = wandererMats(), add = (...a) => { const m = addBox(...a); z.parts.push(m); return m; };
+  z.torso.scale.x = 0.9; z.armL.material = z.armR.material = M.jacket;
+  // open jacket over a white tee, ribbed hem and collar
+  add(z.torso, 0.22, 0.66, 0.02, M.tee, 0, 0.42, 0.172);
+  add(z.torso, 0.64, 0.08, 0.36, M.jacketDark, 0, 0.04, 0);
+  add(z.torso, 0.5, 0.07, 0.36, M.jacketDark, 0, 0.78, 0);
+  add(z.torso, 0.1, 0.1, 0.02, M.patch[0], 0.17, 0.58, 0.172);
+  // sleeve patches on the right arm, ribbed cuffs
+  add(z.armR, 0.02, 0.09, 0.09, M.patch[0], 0.09, -0.12, 0);
+  add(z.armR, 0.02, 0.07, 0.08, M.patch[1], 0.09, -0.24, 0);
+  add(z.armR, 0.02, 0.08, 0.08, M.patch[2], 0.09, -0.36, 0.01);
+  add(z.armL, 0.19, 0.07, 0.19, M.jacketDark, 0, -0.68, 0); add(z.armR, 0.19, 0.07, 0.19, M.jacketDark, 0, -0.68, 0);
+  add(z.armL, 0.15, 0.12, 0.15, M.skin, 0, -0.78, 0); add(z.armR, 0.15, 0.12, 0.15, M.skin, 0, -0.78, 0);
+  // a tall mop of dark curls
+  add(z.head, 0.4, 0.12, 0.4, M.hair, 0, 0.42, -0.01);
+  for (const [x, zz, h] of [[-0.12, 0.12, 0.13], [0.0, 0.14, 0.16], [0.12, 0.11, 0.12], [-0.13, -0.05, 0.12], [0.02, -0.02, 0.15], [0.13, -0.06, 0.11], [-0.06, -0.15, 0.1], [0.08, -0.15, 0.1]]) {
+    const c = add(z.head, 0.15, h, 0.15, M.hair, x, 0.48 + h / 2 - 0.02, zz); c.rotation.set((rnd() - 0.5) * 0.4, rnd(), (rnd() - 0.5) * 0.4);
+  }
+  add(z.head, 0.04, 0.18, 0.34, M.hair, -0.19, 0.3, -0.02); add(z.head, 0.04, 0.18, 0.34, M.hair, 0.19, 0.3, -0.02);
+  add(z.head, 0.38, 0.22, 0.04, M.hair, 0, 0.3, -0.19);
+  add(z.head, 0.38, 0.07, 0.08, M.hair, 0, 0.37, 0.16);
+  z.head.children.forEach(c => { if (c.material === ZMAT.eye) c.material = M.eye; });
+}
+const BOSSES = {
+  brute:    { name: 'THE BRUTE',    hp: 14, bonus: 1500, drop: 'ammo', intro: 'A BRUTE APPROACHES' },
+  wanderer: { name: 'THE WANDERER', hp: 7,  bonus: 800,  drop: null,   intro: 'THE WANDERER HAS ARRIVED' },
+};
+function wandererLand(z) {
+  z.pos.y = 0; collide(z.pos, 0.33, 'z');
+  SFX.slam(z.pos); particles.emit(_v.copy(z.pos).setY(0.1), 40, 0x6a5a48, 5, 0.7, 9, 1.2);
+  const d = Math.hypot(player.pos.x - z.pos.x, player.pos.z - z.pos.z);
+  state.shake = Math.max(state.shake, Math.max(0.08, 0.4 - d * 0.05)); rumble(0.7, 0.6, 250);
+  if (d < 2.2 && !player.downed) hurtPlayer(state.round > 15 ? 60 : 50);
+  z.atkCool = 0.6;
+}
+function spawnBoss(kind = 'brute') {
+  const wins = windows.filter(w => activeZones.has(w.zone));
+  if (!wins.length) return;
+  const win = wins.sort((a, b) => b.center.distanceTo(player.pos) - a.center.distanceTo(player.pos))[Math.min(1, wins.length - 1)];
+  state.bosses++;
+  const hp = Math.round(state.zHP * BOSSES[kind].hp * (1 + (state.bosses - 1) * 0.3));
+  const z = new Zombie(win, hp, kind); zombies.push(z);
+  announce(BOSSES[kind].intro, '#ff3a2a'); SFX.roar(win.center.clone().setY(2), 1.3); rumble(0.6, 0.8, 600);
+  state.shake = Math.max(state.shake, 0.25);
+}
+function updateBossBar(dt) {
+  const b = zombies.find(z => z.boss && !z.dead);
+  const show = b ? 'block' : 'none';
+  setStyle($('boss'), 'display', show);
+  if (b) {
+    setHTML('bossname', BOSSES[b.kind].name);
+    setStyle($('bossfill'), 'width', (Math.max(0, b.hp / b.maxHp) * 100).toFixed(1) + '%');
+    state.bossHitT = Math.max(0, (state.bossHitT || 0) - dt);
+    setStyle($('bossfill'), 'background', state.bossHitT > 0 ? '#fff' : '');
   }
 }
 
 function hurtZombie(z, dmg, info) {
   if (z.dead) return false;
-  if (state.instaT > 0) dmg = z.hp + 1;
+  if (state.instaT > 0 && !z.boss) dmg = z.hp + 1;
   z.hp -= dmg;
   if (z.hp <= 0) { killZombie(z, info); return true; }
-  z.flinch = Math.min(0.22, 0.12 + dmg / 1500);
+  z.flinch = z.boss ? (dmg > 800 ? 0.08 : z.flinch) : Math.min(0.22, 0.12 + dmg / 1500);
+  if (z.boss) state.bossHitT = 0.15;
   if (!info.noPoints) addPoints(10);
   return false;
 }
@@ -1747,6 +1924,14 @@ function killZombie(z, info) {
   if (info.blast && !info.explosive && rnd() < 0.3) { const c = z.chest(new THREE.Vector3()); setTimeout(() => explode(c, 3, state.zHP * 0.7, { color: 0xff7a1a, quiet: true }), 40); }
   if (!info.vortex && !info.explosive && rnd() < 0.35) SFX.death(z.chest(_v2));
   if (!info.noPoints) addPoints(info.melee ? 130 : info.head ? 100 : 60);
+  if (z.boss) {
+    const B = BOSSES[z.kind];
+    addPoints(B.bonus, true); state.shake = Math.max(state.shake, 0.4); rumble(1, 1, 500);
+    announce(B.name + ' HAS FALLEN', '#ffd36b'); SFX.roar(z.chest(_v2), 1.2);
+    const p = z.state === 'chase' ? z.pos.clone() : z.win.inside.clone();
+    spawnPowerup(p, B.drop);
+    return;
+  }
   // power-up drop
   if (state.drops < 4 && rnd() < 0.035) {
     let p = z.pos.clone();
@@ -1843,7 +2028,7 @@ function collectPowerup(pu) {
   else if (pu.type === 'double') state.doubleT = 30;
   else if (pu.type === 'nuke') {
     flashScreen(0.9);
-    for (const z of zombies) if (!z.dead) killZombie(z, { noPoints: true });
+    for (const z of zombies) if (!z.dead) { if (z.boss) hurtZombie(z, z.maxHp * 0.25, { noPoints: true }); else killZombie(z, { noPoints: true }); }
     addPoints(400, true);
   }
 }
@@ -2134,6 +2319,10 @@ function updateVortex(dt, s, d) {
   if (P.vrumbleT <= 0) { P.vrumbleT = 0.12; rumble(0.25, 0.15, 120); }
   for (const z of zombies) {
     if (z.dead || (z.state !== 'chase' && z.state !== 'climb')) continue;
+    if (z.boss) { // too heavy to lift: the siphon just grinds at it
+      if (z.chest(_v2).distanceTo(camera.position) < d.range) { _v.subVectors(_v2, camera.position).normalize(); if (_v.dot(_dir) > 0.9) hurtZombie(z, state.zHP * 0.8 * dt, { noPoints: true }); }
+      continue;
+    }
     const c = z.chest(_v2); _v.subVectors(c, camera.position); const dd = _v.length();
     if (dd > d.range) continue;
     _v.y = 0; const hd = _v.length() || 1; _v.divideScalar(hd);
@@ -2505,6 +2694,7 @@ function startRound(n) {
   if (state.over) return;
   state.round = n; state.toSpawn = zombieCount(n); state.spawned = 0; state.spawnT = 2; state.zHP = zombieHP(n); state.drops = 0;
   if (n > 1) player.grenades = Math.min(4, player.grenades + 2);
+  state.bossRound = n % 4 === 0 ? 'brute' : n >= 6 && n % 4 === 2 ? 'wanderer' : '';
   SFX.roundStart();
   $('round').classList.add('flash'); setTimeout(() => $('round').classList.remove('flash'), 1200);
 }
@@ -2517,6 +2707,7 @@ function updateRounds(dt) {
   }
   let alive = 0; for (const z of zombies) if (!z.dead) alive++;
   state.spawnT -= dt;
+  if (state.bossRound && state.spawned >= state.toSpawn * 0.3) { const k = state.bossRound; state.bossRound = ''; spawnBoss(k); }
   if (state.spawnT <= 0 && state.spawned < state.toSpawn && alive < 24) {
     if (spawnZombie()) state.spawned++;
     state.spawnT = Math.max(0.35, 2.0 - state.round * 0.1) * (0.6 + rnd() * 0.8);
@@ -2913,6 +3104,7 @@ function frame(now) {
     dust.update(dt);
     updateViewmodel(dt);
     updateHUD(dt);
+    updateBossBar(dt);
     updateListener();
   } else if (!state.started) {
     // slow idle pan on the title screen
@@ -2933,4 +3125,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-if (DEBUG) window.LL = { state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, AU, Music, flung, wDef, curSlot, machines };
+if (DEBUG) window.LL = { state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, spawnBoss, AU, Music, flung, wDef, curSlot, machines };
