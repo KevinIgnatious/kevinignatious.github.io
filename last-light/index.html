@@ -41,6 +41,7 @@
   #announce { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: 46px; font-weight: 900; letter-spacing: 3px; opacity: 0; text-shadow: 0 0 18px rgba(0,0,0,.9), 2px 2px 0 #000; transition: opacity .3s; }
   #timers { position: absolute; left: 0; right: 0; bottom: 30px; display: flex; justify-content: center; gap: 14px; }
   .timer { padding: 6px 12px; border-radius: 6px; background: rgba(0,0,0,.5); font-weight: 800; font-size: 15px; border: 2px solid currentColor; }
+  #fps { position: absolute; right: 14px; top: 10px; font: 12px monospace; color: #9f9; background: rgba(0,0,0,.5); padding: 3px 7px; border-radius: 4px; display: none; }
   #downed { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 34px; color: #ff5050; font-weight: 900; display: none; text-shadow: 2px 2px 0 #000; }
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(40,6,6,.86), rgba(0,0,0,.96)); text-align: center; z-index: 5; cursor: pointer; }
   .screen h1 { font-family: Georgia, serif; font-size: 84px; margin: 0; color: #c21414; letter-spacing: 10px; text-shadow: 0 0 30px rgba(255,0,0,.5), 3px 3px 0 #000; }
@@ -72,6 +73,7 @@
   <div id="hit"></div>
   <div id="announce"></div>
   <div id="downed">YOU ARE DOWN</div>
+  <div id="fps"></div>
   <div id="prompt"></div>
   <div id="timers"></div>
   <div id="perks"></div>
@@ -98,6 +100,7 @@
     <b>G</b><span>Throw grenade</span>
     <b>1 / 2 / Wheel</b><span>Switch weapon</span>
     <b>Esc</b><span>Pause</span>
+    <b>P</b><span>Show frame rate</span>
   </div>
   <div class="controls">
     <h3>CONTROLLER (PS5 / XBOX)</h3>
