@@ -97,7 +97,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x030406);
 scene.fog = new THREE.FogExp2(0x030406, 0.045);
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
+let camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
@@ -988,7 +988,7 @@ const flashlight = new THREE.SpotLight(0xfff1d6, 22, 30, 0.42, 0.55, 1.1);
 flashlight.position.set(0.3, -0.3, 0.1); camera.add(flashlight);
 flashlight.castShadow = HIGH; flashlight.shadow.mapSize.set(1024, 1024); flashlight.shadow.bias = -0.0008; flashlight.shadow.camera.near = 0.3; flashlight.shadow.camera.far = 18;
 const flTarget = new THREE.Object3D(); flTarget.position.set(0, -0.2, -5); camera.add(flTarget); flashlight.target = flTarget;
-const muzzleLight = new THREE.PointLight(0xffc070, 0, 10, 1.5); muzzleLight.position.set(0.2, -0.1, -0.8); camera.add(muzzleLight);
+let muzzleLight = new THREE.PointLight(0xffc070, 0, 10, 1.5); muzzleLight.position.set(0.2, -0.1, -0.8); camera.add(muzzleLight);
 const boomLight = new THREE.PointLight(0xff8a30, 0, 18, 1.2); scene.add(boomLight);
 
 // ---------------------------------------------------------------------------
@@ -1381,15 +1381,16 @@ const particles = (() => {
 // ---------------------------------------------------------------------------
 // Player
 // ---------------------------------------------------------------------------
-const player = {
-  pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: -Math.PI / 2, pitch: 0,
+function makePlayer() { return {
+  pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: -Math.PI / 2, pitch: 0, out: false, selfRevive: false, bleedT: 0, reviveT: 0,
   health: 100, maxHealth: 100, lastHurt: -99, points: 500,
   perks: new Set(), weapons: [], cur: 0, grenades: 2,
   downed: false, downT: 0, invulnT: 0,
   drink: null, meleeHitT: 0, meleeTarget: null, lungeT: 0, lungeDir: new THREE.Vector3(), lastFireDur: 1, pumpEjected: true,
   vmLower: 0, viewPitch: 0, viewRoll: 0, sprinting: false, strafe: 0, swayX: 0, swayY: 0, lastYaw: 0, lastPitch: 0,
   fireT: 0, recoilAcc: 0, reloadT: 0, reloadDur: 0, swapT: 0, meleeT: 0, nadeT: 0, stepT: 0, bob: 0, ads: 0, recoil: 0,
-};
+}; }
+let player = makePlayer();
 {
   const [px, py] = propPos('P'); grid[py][px] = '.';
   player.pos.set(toW(px), 0, toW(py));
@@ -1466,8 +1467,9 @@ const flow = new Int32Array(W * H);
 let flowDirty = true, flowCell = -1;
 function computeFlow() {
   flow.fill(-1);
-  const px = toC(player.pos.x), pz = toC(player.pos.z);
-  const q = [px + pz * W]; flow[q[0]] = 0; let head = 0;
+  const q = [];
+  for (const c of ctxs) { if (c.player.out) continue; const i = toC(c.player.pos.x) + toC(c.player.pos.z) * W; if (flow[i] < 0) { flow[i] = 0; q.push(i); } }
+  let head = 0;
   while (head < q.length) {
     const i = q[head++], x = i % W, y = (i / W) | 0, d = flow[i];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
@@ -1480,7 +1482,21 @@ function computeFlow() {
       flow[ni] = d + 1; q.push(ni);
     }
   }
-  flowDirty = false; flowCell = px + pz * W;
+  flowDirty = false; flowCell = flowKey();
+}
+function flowKey() { let k = 0; for (const c of ctxs) if (!c.player.out) k = k * 1000 + toC(c.player.pos.x) + toC(c.player.pos.z) * W + 1; return k; }
+function zTarget(z) {
+  if (z.tgt && state.time < z.tgtUntil && !z.tgt.player.out && !z.tgt.player.downed) return z.tgt;
+  let best = null, bd = 1e9;
+  for (const pass of [0, 1]) {
+    for (const c of ctxs) {
+      const P = c.player; if (P.out || (pass === 0 && P.downed)) continue;
+      const d = Math.abs(P.pos.x - z.pos.x) + Math.abs(P.pos.z - z.pos.z); if (d < bd) { bd = d; best = c; }
+    }
+    if (best) break;
+  }
+  z.tgt = best || ctxs[0]; z.tgtUntil = state.time + 0.5;
+  return z.tgt;
 }
 
 // ---------------------------------------------------------------------------
@@ -1580,7 +1596,7 @@ function spawnZombie() {
   const wins = windows.filter(w => activeZones.has(w.zone));
   if (!wins.length) return false;
   let total = 0;
-  const ws = wins.map(w => { const d = w.center.distanceTo(player.pos); const k = 1 / Math.pow(1 + d / 12, 2); total += k; return k; });
+  const ws = wins.map(w => { const d = Math.min(...ctxs.filter(c => !c.player.out).map(c => w.center.distanceTo(c.player.pos)), 999); const k = 1 / Math.pow(1 + d / 12, 2); total += k; return k; });
   let r = rnd() * total, win = wins[0];
   for (let i = 0; i < wins.length; i++) { r -= ws[i]; if (r <= 0) { win = wins[i]; break; } }
   const R = state.round;
@@ -1770,8 +1786,9 @@ function separateZombies() {
       }
     }
   }
-  // push zombies off the player
-  for (const z of zombies) {
+  // push zombies off the players
+  for (const c of ctxs) for (const z of zombies) {
+    const player = c.player; if (player.out) continue;
     if (z.dead || z.state !== 'chase') continue;
     const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
     const rr = z.kind === 'brute' ? 1.15 : z.boss ? 0.9 : 0.75;
@@ -1925,7 +1942,7 @@ function killZombie(z, info) {
   else if (info.head) { if (rnd() < 0.45) fling(z.head, 3.5); else z.head.visible = false; }
   if (!info.vortex) setTimeout(() => decals.add(z.pos, info.explosive ? 2 : 1.4), 450);
   // Ascended weapons: some kills burst into flame
-  if (info.blast && !info.explosive && rnd() < 0.3) { const c = z.chest(new THREE.Vector3()); setTimeout(() => explode(c, 3, state.zHP * 0.7, { color: 0xff7a1a, quiet: true }), 40); }
+  if (info.blast && !info.explosive && rnd() < 0.3) { const c = z.chest(new THREE.Vector3()), owner = ctx; setTimeout(() => withCtx(owner, () => explode(c, 3, state.zHP * 0.7, { color: 0xff7a1a, quiet: true })), 40); }
   if (!info.vortex && !info.explosive && rnd() < 0.35) SFX.death(z.chest(_v2));
   if (!info.noPoints) addPoints(info.melee ? 130 : info.head ? 100 : 60);
   if (z.boss) {
@@ -2023,17 +2040,16 @@ function spawnPowerup(pos, type) {
 function collectPowerup(pu) {
   const P = POWERUPS[pu.type];
   particles.emit(pu.sprite.position, 70, P.color, 6, 0.9, 2, 1);
-  flashScreen(0.35, P.color); rumble(0.3, 0.6, 180);
+  for (const c of ctxs) withCtx(c, () => flashScreen(0.35, P.color)); rumble(0.3, 0.6, 180);
   announce(P.name, P.color); say(P.name.replace('-', ' ').toLowerCase()); SFX.pickup();
   if (pu.type === 'ammo') {
-    for (const s of player.weapons) s.reserve = wDef(s).reserve;
-    player.grenades = 4;
+    for (const c of ctxs) { for (const s of c.player.weapons) s.reserve = wDef(s).reserve; c.player.grenades = 4; }
   } else if (pu.type === 'insta') state.instaT = 30;
   else if (pu.type === 'double') state.doubleT = 30;
   else if (pu.type === 'nuke') {
-    flashScreen(0.9);
+    for (const c of ctxs) withCtx(c, () => flashScreen(0.9));
     for (const z of zombies) if (!z.dead) { if (z.boss) hurtZombie(z, z.maxHp * 0.25, { noPoints: true }); else killZombie(z, { noPoints: true }); }
-    addPoints(400, true);
+    for (const c of ctxs) withCtx(c, () => addPoints(400, true));
   }
 }
 
@@ -2050,7 +2066,7 @@ function throwGrenade() {
   camera.getWorldDirection(_v);
   m.position.copy(camera.position).addScaledVector(_v, 0.5);
   scene.add(m);
-  grenades.push({ m, vel: _v.clone().multiplyScalar(15).add(new THREE.Vector3(0, 4, 0)), fuse: 2.3 });
+  grenades.push({ m, vel: _v.clone().multiplyScalar(15).add(new THREE.Vector3(0, 4, 0)), fuse: 2.3, owner: ctx });
   SFX.knife();
 }
 function explode(pos, radius, dmg, opts = {}) {
@@ -2085,7 +2101,7 @@ function updateProjectiles(dt) {
     g.fuse -= dt;
     if (g.fuse <= 0) {
       scene.remove(g.m); grenades.splice(i, 1);
-      explode(g.m.position.clone(), 6, 500 + 90 * state.round, { self: 3.5, selfDmg: 45 });
+      withCtx(g.owner, () => explode(g.m.position.clone(), 6, 500 + 90 * state.round, { self: 3.5, selfDmg: 45 }));
     }
   }
   for (let i = bolts.length - 1; i >= 0; i--) {
@@ -2101,7 +2117,7 @@ function updateProjectiles(dt) {
     if (hit) {
       scene.remove(b.m); bolts.splice(i, 1);
       const at = b.life <= 0 ? b.m.position : prev;
-      explode(at, b.splash, b.dmg, { color: b.color, self: 1.8, selfDmg: 20 });
+      withCtx(b.owner, () => explode(at, b.splash, b.dmg, { color: b.color, self: 1.8, selfDmg: 20 }));
     }
   }
 }
@@ -2109,8 +2125,8 @@ function updateProjectiles(dt) {
 // ---------------------------------------------------------------------------
 // Viewmodel
 // ---------------------------------------------------------------------------
-const vmRoot = new THREE.Group(); vmScene.add(vmRoot);
-const vmGun = new THREE.Group(); vmRoot.add(vmGun);
+// each player owns a viewmodel rig; the variables below point at the rig of the player being processed
+let rigGroup, vmRoot, vmGun, armR, armL, vmKnife, vmBottle, bottleMat, bottleLabel, bottleArm, shells, vmFlash;
 const VM_SCALE = 0.62;
 const SLEEVE = new THREE.MeshLambertMaterial({ color: 0x3b4330 }), GLOVE = new THREE.MeshLambertMaterial({ color: 0x2b2622 }), CUFF = new THREE.MeshLambertMaterial({ color: 0x23271d });
 // a gloved hand with a sleeved forearm running back towards the bottom of the screen
@@ -2126,29 +2142,6 @@ function makeArm(side) {
   g.scale.setScalar(0.55);
   return g;
 }
-const armR = makeArm(1), armL = makeArm(-1);
-// knife in its own hand
-const vmKnife = new THREE.Group(); vmScene.add(vmKnife); vmKnife.visible = false;
-{
-  const arm = makeArm(1); vmKnife.add(arm);
-  addBox(arm, 0.03, 0.045, 0.13, MAT.gunWood, -0.005, 0.0, -0.02);
-  addBox(arm, 0.075, 0.022, 0.025, MAT.gunMetal2, -0.005, 0.0, -0.095);
-  addBox(arm, 0.008, 0.048, 0.22, MAT.knife, -0.005, 0.004, -0.215);
-  const tip = addBox(arm, 0.008, 0.034, 0.06, MAT.knife, -0.005, 0.014, -0.33); tip.rotation.x = 0.45;
-}
-// perk bottle
-const vmBottle = new THREE.Group(); vmScene.add(vmBottle); vmBottle.visible = false; vmBottle.scale.setScalar(0.5);
-const bottleMat = new THREE.MeshLambertMaterial({ color: 0x884422, emissive: 0x220000 });
-const bottleLabel = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 });
-{
-  const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.set(-0.045, y, 0); vmBottle.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.045, 0.045, 0.17, 16), bottleMat, 0.0);
-  add(new THREE.CylinderGeometry(0.0465, 0.0465, 0.08, 16, 1, true), bottleLabel, -0.005);
-  add(new THREE.CylinderGeometry(0.018, 0.045, 0.05, 16), bottleMat, 0.11);
-  add(new THREE.CylinderGeometry(0.017, 0.017, 0.06, 12), bottleMat, 0.16);
-  add(new THREE.CylinderGeometry(0.021, 0.021, 0.016, 12), MAT.knife, 0.195);
-}
-const bottleArm = makeArm(1); vmScene.add(bottleArm); bottleArm.visible = false; bottleArm.scale.setScalar(0.38);
 const labelTexCache = {};
 function labelTex(id) {
   if (labelTexCache[id]) return labelTexCache[id];
@@ -2160,13 +2153,48 @@ function labelTex(id) {
   g.font = 'bold 15px "Trebuchet MS", sans-serif'; g.fillText(p.name.split(' ')[0].toUpperCase(), 104, 38);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; labelTexCache[id] = t; return t;
 }
+const flashTex = (() => {
+  const c = makeCanvas(64, 64), g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,220,1)'); gr.addColorStop(0.3, 'rgba(255,190,80,0.9)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgba(255,220,150,0.8)'; g.lineWidth = 3;
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * 30, 32 + Math.sin(a) * 30); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function buildRig() {
+  const G = new THREE.Group(); vmScene.add(G);
+  const vmRoot = new THREE.Group(); G.add(vmRoot);
+  const vmGun = new THREE.Group(); vmRoot.add(vmGun);
+const armR = makeArm(1), armL = makeArm(-1);
+// knife in its own hand
+const vmKnife = new THREE.Group(); G.add(vmKnife); vmKnife.visible = false;
+{
+  const arm = makeArm(1); vmKnife.add(arm);
+  addBox(arm, 0.03, 0.045, 0.13, MAT.gunWood, -0.005, 0.0, -0.02);
+  addBox(arm, 0.075, 0.022, 0.025, MAT.gunMetal2, -0.005, 0.0, -0.095);
+  addBox(arm, 0.008, 0.048, 0.22, MAT.knife, -0.005, 0.004, -0.215);
+  const tip = addBox(arm, 0.008, 0.034, 0.06, MAT.knife, -0.005, 0.014, -0.33); tip.rotation.x = 0.45;
+}
+// perk bottle
+const vmBottle = new THREE.Group(); G.add(vmBottle); vmBottle.visible = false; vmBottle.scale.setScalar(0.5);
+const bottleMat = new THREE.MeshLambertMaterial({ color: 0x884422, emissive: 0x220000 });
+const bottleLabel = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 });
+{
+  const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.set(-0.045, y, 0); vmBottle.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.045, 0.045, 0.17, 16), bottleMat, 0.0);
+  add(new THREE.CylinderGeometry(0.0465, 0.0465, 0.08, 16, 1, true), bottleLabel, -0.005);
+  add(new THREE.CylinderGeometry(0.018, 0.045, 0.05, 16), bottleMat, 0.11);
+  add(new THREE.CylinderGeometry(0.017, 0.017, 0.06, 12), bottleMat, 0.16);
+  add(new THREE.CylinderGeometry(0.021, 0.021, 0.016, 12), MAT.knife, 0.195);
+}
+const bottleArm = makeArm(1); G.add(bottleArm); bottleArm.visible = false; bottleArm.scale.setScalar(0.38);
 // ejected shell casings
 const shells = (() => {
   const geo = new THREE.CylinderGeometry(0.006, 0.006, 0.03, 6).rotateX(Math.PI / 2);
   const mat = new THREE.MeshLambertMaterial({ color: 0xc8a040, emissive: 0x3a2800 });
   const red = new THREE.MeshLambertMaterial({ color: 0xa02020, emissive: 0x200000 });
   const pool = [];
-  for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(geo, mat); m.visible = false; vmScene.add(m); pool.push({ m, vel: new THREE.Vector3(), t: 0 }); }
+  for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(geo, mat); m.visible = false; G.add(m); pool.push({ m, vel: new THREE.Vector3(), t: 0 }); }
   let next = 0;
   return {
     eject(big) {
@@ -2186,16 +2214,11 @@ const shells = (() => {
     },
   };
 })();
-const flashTex = (() => {
-  const c = makeCanvas(64, 64), g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,220,1)'); gr.addColorStop(0.3, 'rgba(255,190,80,0.9)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-  g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgba(255,220,150,0.8)'; g.lineWidth = 3;
-  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * 30, 32 + Math.sin(a) * 30); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
 const vmFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, color: new THREE.Color(1.6, 1.4, 1.1), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
 vmFlash.scale.setScalar(0.22); vmFlash.visible = false;
+  return { rigGroup: G, vmRoot, vmGun, armR, armL, vmKnife, vmBottle, bottleMat, bottleLabel, bottleArm, shells, vmFlash, vmModel: null, flashT: 0 };
+}
+({ rigGroup, vmRoot, vmGun, armR, armL, vmKnife, vmBottle, bottleMat, bottleLabel, bottleArm, shells, vmFlash } = buildRig());
 let vmModel = null, flashT = 0;
 function weaponChanged() {
   player.reloadT = 0;
@@ -2246,7 +2269,7 @@ function fire() {
     const m = new THREE.Mesh(boltGeo, SKINS[s.forged || 0].glow);
     m.position.copy(camera.position).addScaledVector(_dir, 0.6).addScaledVector(_up, -0.1);
     scene.add(m);
-    bolts.push({ m, vel: _dir.clone().multiplyScalar(45), life: 2, dmg: d.dmg, splash: d.splash, color: SKINS[s.forged || 0].color });
+    bolts.push({ owner: ctx, m, vel: _dir.clone().multiplyScalar(45), life: 2, dmg: d.dmg, splash: d.splash, color: SKINS[s.forged || 0].color });
     return;
   }
   const pellets = d.pellets || 1;
@@ -2382,7 +2405,7 @@ function launchZombie(s, d) {
   m.position.copy(camera.position).addScaledVector(_dir, 1.1); m.position.y -= 0.35;
   m.rotation.set(rnd() * 6, rnd() * 6, 0);
   scene.add(m);
-  flung.push({ m, vel: _dir.clone().multiplyScalar(26), spin: new THREE.Vector3(rnd() * 14 - 7, rnd() * 10 - 5, rnd() * 14 - 7), life: 3, dmg: d.dmg, splash: d.splash, color, trailT: 0 });
+  flung.push({ owner: ctx, m, vel: _dir.clone().multiplyScalar(26), spin: new THREE.Vector3(rnd() * 14 - 7, rnd() * 10 - 5, rnd() * 14 - 7), life: 3, dmg: d.dmg, splash: d.splash, color, trailT: 0 });
   SFX.launch(); rumble(1, 0.8, 260);
   P.recoil = 1; P.pitch += 0.05; P.recoilAcc += 0.05; state.shake = Math.max(state.shake, 0.18);
   flashT = 0.08; muzzleLight.intensity = 8;
@@ -2402,7 +2425,7 @@ function updateFlung(dt) {
     if (hit) {
       const at = (f.life <= 0 ? p : prev).clone(); at.y = Math.max(0.5, Math.min(WALL_H - 0.4, at.y));
       scene.remove(f.m); flung.splice(i, 1);
-      explode(at, f.splash, f.dmg, { color: f.color });
+      withCtx(f.owner, () => explode(at, f.splash, f.dmg, { color: f.color }));
       particles.emit(at, 50, 0x8a0c0c, 6, 1, 9, 1);
       for (const geo of [ZG.head, ZG.arm, ZG.arm, ZG.leg]) {
         const gm = new THREE.Mesh(geo, pick(ZMAT.skin)); gm.position.copy(at);
@@ -2445,6 +2468,25 @@ function meleeHit() {
   showHit(killed);
 }
 
+function revivePlayer() {
+  const P = player;
+  P.downed = false; P.selfRevive = false; P.health = P.maxHealth; P.invulnT = 2.5; $('downed').style.display = 'none';
+  for (const z of zombies) if (!z.dead && z.state === 'chase' && z.pos.distanceTo(P.pos) < 4) {
+    _v.subVectors(z.pos, P.pos).setY(0).normalize(); z.pos.addScaledVector(_v, 2.5); collide(z.pos, 0.33, 'z');
+  }
+}
+function bleedOut() {
+  player.downed = false; player.out = true; player.drink = null;
+  setHTML('downed', 'BLED OUT<div class="sub">You will be back next round</div>');
+  announce(`PLAYER ${ctx.idx + 1} BLED OUT`, '#ff5050');
+}
+function respawnPlayer(near) {
+  const P = player;
+  P.out = false; P.downed = false; P.health = P.maxHealth = 100; P.invulnT = 3;
+  P.pos.copy(near).add(_v.set(0.8, 0, 0.8)); collide(P.pos, 0.35, 'p');
+  P.weapons = []; P.cur = 0; giveWeapon('sidearm', false); P.weapons[0].reserve = 32;
+  $('downed').style.display = 'none';
+}
 function hurtPlayer(dmg) {
   if (player.downed || player.invulnT > 0 || state.over) return;
   player.health -= dmg; player.lastHurt = state.time; SFX.hurt(); rumble(0.9, 0.7, 220);
@@ -2454,9 +2496,15 @@ function hurtPlayer(dmg) {
     player.health = 0;
     player.drink = null;
     if (player.perks.has('second')) {
-      player.downed = true; player.downT = 4.5;
+      player.downed = true; player.downT = 4.5; player.selfRevive = true;
+      player.perks.clear(); player.maxHealth = 100; perksDirty = true;
+      setHTML('downed', 'YOU ARE DOWN'); $('downed').style.display = 'block';
+    } else if (ctxs.some(c => c.player !== player && !c.player.downed && !c.player.out)) {
+      // co-op: wait for a teammate to revive you before you bleed out
+      player.downed = true; player.selfRevive = false; player.bleedT = 30;
       player.perks.clear(); player.maxHealth = 100; perksDirty = true;
       $('downed').style.display = 'block';
+      announce(`PLAYER ${ctx.idx + 1} IS DOWN`, '#ff5050');
     } else gameOver();
   }
 }
@@ -2464,7 +2512,8 @@ function hurtPlayer(dmg) {
 // ---------------------------------------------------------------------------
 // Points & HUD
 // ---------------------------------------------------------------------------
-const $ = id => document.getElementById(id);
+let HS = '';
+const $ = id => (HS && document.getElementById(id + HS)) || document.getElementById(id);
 function addPoints(n, noDouble) {
   if (!noDouble && state.doubleT > 0) n *= 2;
   player.points += n; state.earned += n; pop('+' + n);
@@ -2482,11 +2531,11 @@ function pop(text, neg) {
 let hitT = 0;
 function showHit(kill) { hitT = 0.15; $('hit').className = kill ? 'kill' : ''; SFX.hit(); }
 let announceT = 0;
-function announce(text, color) { const a = $('announce'); a.textContent = text; a.style.color = color || '#fff'; a.style.opacity = 1; announceT = 2.6; }
+function announce(text, color) { for (const sfx of ['', '_2']) { const a = document.getElementById('announce' + sfx); if (!a) continue; a.textContent = text; a.style.color = color || '#fff'; a.style.opacity = 1; } announceT = 2.6; }
 let flashA = 0;
 function flashScreen(a, color = '#fff') { flashA = a; $('flash').style.background = color; }
 const txtCache = new Map();
-function setHTML(id, html) { if (txtCache.get(id) !== html) { txtCache.set(id, html); $(id).innerHTML = html; } }
+function setHTML(id, html) { const k = id + HS; if (txtCache.get(k) !== html) { txtCache.set(k, html); $(id).innerHTML = html; } }
 const styleCache = new Map();
 let styleKeys = 0;
 function setStyle(el, prop, value) {
@@ -2518,7 +2567,7 @@ function updateHUD(dt) {
   setStyle($('vignette'), 'opacity', (player.downed ? 1 : Math.min(1, (1 - hp) * 1.3)).toFixed(2));
   if (hitT > 0) hitT -= dt;
   setStyle($('hit'), 'opacity', hitT > 0 ? '1' : '0');
-  if (announceT > 0) { announceT -= dt; if (announceT <= 0) $('announce').style.opacity = 0; }
+  if (announceT > 0 && !HS) { announceT -= dt; if (announceT <= 0) for (const sfx of ['', '_2']) { const a = document.getElementById('announce' + sfx); if (a) a.style.opacity = 0; } }
   if (flashA > 0) { flashA = Math.max(0, flashA - dt * 1.5); }
   setStyle($('flash'), 'opacity', flashA.toFixed(2));
   const spread = Math.round((player.ads > 0.5 ? 2 : 8) + player.recoil * 10 + (Math.hypot(player.vel.x, player.vel.z) > 1 ? 5 : 0));
@@ -2530,15 +2579,16 @@ function updateHUD(dt) {
 // ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
-const keys = {};
+let keys = {};
 let mouseDown = false, mouseClicked = false, adsHeld = false, interactHeld = false;
 const canPlay = () => state.running && !state.over;
 // which input was used last decides the button names in prompts (F or the controller's square)
-const pad = { active: false, gp: null, prev: [], mx: 0, my: 0, lx: 0, ly: 0, fire: false, ads: false, use: false, sprint: false, friction: false };
+const newPad = () => ({ slot: undefined, useHeld: false, active: false, gp: null, prev: [], mx: 0, my: 0, lx: 0, ly: 0, fire: false, ads: false, use: false, sprint: false, friction: false });
+let pad = newPad();
 function setInputMode(isPad) {
   if (pad.active === isPad) return;
   pad.active = isPad;
-  document.body.classList.toggle('pad', isPad);
+  if (!HS) document.body.classList.toggle('pad', isPad);
 }
 addEventListener('keydown', e => {
   keys[e.code] = true; setInputMode(false);
@@ -2584,6 +2634,8 @@ const PAD_DEAD = 0.13;
 const deadzone = v => { const a = Math.abs(v); return a < PAD_DEAD ? 0 : Math.sign(v) * (a - PAD_DEAD) / (1 - PAD_DEAD); };
 function getPad() {
   const list = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+  if (pad.slot === null) return null;
+  if (pad.slot !== undefined) { const g = list[pad.slot]; return g && g.connected ? g : null; }
   return list.find(g => g && g.connected && g.mapping === 'standard') || list.find(g => g && g.connected) || null;
 }
 function rumble(strong, weak, ms) {
@@ -2602,14 +2654,15 @@ function pollPad(dt) {
   pad.mx = deadzone(gp.axes[0] || 0); pad.my = deadzone(gp.axes[1] || 0);
   pad.lx = deadzone(gp.axes[2] || 0); pad.ly = deadzone(gp.axes[3] || 0);
   if (now.some(Boolean) || pad.mx || pad.my || pad.lx || pad.ly) setInputMode(true);
-  if (!state.started) { if (hit(0) || hit(9)) startGame(true); return; }
+  if (!state.started) { if (hit(3)) startGame(true, true); else if (hit(0) || hit(9)) startGame(true); return; }
   if (state.over) { if (hit(0) || hit(9)) location.reload(); return; }
   if (!state.running) { if (hit(0) || hit(9)) resumeGame(true); return; }
   if (hit(9)) { pauseGame(); return; }
   pad.fire = btn(7); if (hit(7)) mouseClicked = true;
   pad.ads = btn(6);
   if (hit(2) || hit(0)) { if (currentInteract && !player.downed) currentInteract.use(); else if (hit(2)) startReload(); }
-  pad.use = (btn(2) || btn(0)) && !!currentInteract;
+  pad.useHeld = btn(2) || btn(0);
+  pad.use = pad.useHeld && !!currentInteract;
   if (hit(1) || hit(11)) melee();
   if (hit(5) || hit(4)) throwGrenade();
   if (hit(3) && player.weapons.length > 1 && !player.drink) { player.cur = (player.cur + 1) % player.weapons.length; weaponChanged(); }
@@ -2634,10 +2687,11 @@ document.addEventListener('pointerlockchange', () => {
   if (locked) state.noLock = false;
   if (!locked && state.started && !state.over && !DEBUG && !state.noLock) pauseGame();
 });
-function startGame(viaPad) {
+function startGame(viaPad, split) {
   if (state.started) return;
   initAudio();
-  $('menu').style.display = 'none'; $('hud').style.display = 'block';
+  if (split) setupSplit();
+  $('menu').style.display = 'none'; for (const h of document.querySelectorAll('#hud, #hud_2')) h.style.display = 'block';
   state.started = true;
   if (DEBUG || viaPad) state.running = true;
   if (viaPad) state.noLock = true;
@@ -2663,6 +2717,7 @@ function resumeGame(viaPad) {
   else lock();
 }
 $('menu').addEventListener('click', () => startGame(false));
+$('split').addEventListener('click', e => { e.stopPropagation(); startGame(false, true); });
 $('pause').addEventListener('click', () => { if (state.noLock && !pad.active) { state.noLock = false; lock(); setTimeout(() => { if (!document.pointerLockElement) resumeGame(true); }, 600); } else resumeGame(pad.active); });
 $('over').addEventListener('click', () => location.reload());
 $('gfx').addEventListener('click', e => {
@@ -2697,7 +2752,10 @@ const zombieHP = r => r < 10 ? 150 + 100 * (r - 1) : Math.round(950 * Math.pow(1
 function startRound(n) {
   if (state.over) return;
   state.round = n; state.toSpawn = zombieCount(n); state.spawned = 0; state.spawnT = 2; state.zHP = zombieHP(n); state.drops = 0;
-  if (n > 1) player.grenades = Math.min(4, player.grenades + 2);
+  for (const c of ctxs) withCtx(c, () => {
+    if (n > 1) player.grenades = Math.min(4, player.grenades + 2);
+    if (player.out) { const mate = ctxs.find(o => !o.player.out); if (mate) respawnPlayer(mate.player.pos); }
+  });
   state.bossRound = n % 4 === 0 ? 'brute' : n >= 6 && n % 4 === 2 ? 'wanderer' : '';
   SFX.roundStart();
   $('round').classList.add('flash'); setTimeout(() => $('round').classList.remove('flash'), 1200);
@@ -2732,7 +2790,7 @@ function gameOver() {
     $('survived').textContent = `You survived ${state.round} round${state.round === 1 ? '' : 's'}`;
     $('stats').innerHTML = `Kills: <b>${state.kills}</b><br>Headshots: <b>${state.heads}</b><br>Points earned: <b>${state.earned}</b><br>Doors opened: <b>${state.doors}</b>` +
       (state.round > prevBest ? '<br><b>New best!</b>' : `<br>Best: round ${Math.max(prevBest, state.round)}`);
-    $('over').style.display = 'flex'; $('hud').style.display = 'none';
+    $('over').style.display = 'flex'; for (const h of document.querySelectorAll('#hud, #hud_2')) h.style.display = 'none';
   }, 1200);
 }
 
@@ -2744,14 +2802,14 @@ function updatePlayer(dt) {
   const P = player;
   // downed
   if (P.downed) {
-    P.downT -= dt;
-    if (P.downT <= 0) {
-      P.downed = false; P.health = P.maxHealth; P.invulnT = 2.5; $('downed').style.display = 'none';
-      for (const z of zombies) if (!z.dead && z.state === 'chase' && z.pos.distanceTo(P.pos) < 4) {
-        _v.subVectors(z.pos, P.pos).setY(0).normalize(); z.pos.addScaledVector(_v, 2.5); collide(z.pos, 0.33, 'z');
-      }
+    if (P.selfRevive) { P.downT -= dt; if (P.downT <= 0) revivePlayer(); }
+    else {
+      P.bleedT -= dt;
+      setHTML('downed', `YOU ARE DOWN ${Math.ceil(P.bleedT)}<div class="sub">Your teammate can revive you</div>`);
+      if (P.bleedT <= 0) bleedOut();
     }
   }
+  if (P.out) { setHTML('prompt', ''); P.vel.set(0, 0, 0); return; }
   P.invulnT = Math.max(0, P.invulnT - dt);
   // regen
   if (!P.downed && state.time - P.lastHurt > 3 && P.health < P.maxHealth) P.health = Math.min(P.maxHealth, P.health + 70 * dt);
@@ -2823,6 +2881,17 @@ function updatePlayer(dt) {
   currentInteract = P.downed || P.drink ? null : bestI;
   let promptText = currentInteract ? currentInteract.prompt() : '';
   if (pad.active && promptText) promptText = promptText.replace(/<b>F<\/b>/g, '<b class="btn">&#9633;</b>');
+  // reviving a downed teammate takes priority over everything else
+  const mate = ctxs.length > 1 && ctxs.find(c => c !== ctx && c.player.downed && !c.player.selfRevive && c.player.pos.distanceTo(P.pos) < 1.9);
+  if (mate && !P.downed) {
+    const holding = interactHeld || pad.useHeld, need = P.perks.has('quickhand') ? 1.5 : 3;
+    if (holding) {
+      P.reviveT += dt;
+      promptText = `Reviving Player ${mate.idx + 1}... <b>${Math.min(100, Math.round(P.reviveT / need * 100))}%</b>`;
+      if (P.reviveT >= need) { P.reviveT = 0; withCtx(mate, revivePlayer); addPoints(100, true); announce(`PLAYER ${mate.idx + 1} REVIVED`, '#7cff7c'); SFX.buy(); }
+    } else { P.reviveT = 0; promptText = `Hold <b>${pad.active ? '&#10005;' : 'F'}</b> to revive Player ${mate.idx + 1}`; }
+  } else P.reviveT = 0;
+  if (HS && !pad.gp) promptText = 'Player 2: connect a controller and press any button';
   setHTML('prompt', promptText);
   // controller aim friction: look slows down a little while the crosshair is on a zombie
   pad.frT = (pad.frT || 0) - dt;
@@ -2939,7 +3008,7 @@ function updateViewmodel(dt) {
   vmRoot.rotation.set(rx, ry, rz);
   const scoped = !!(d && d.zoom) && P.ads > 0.85;
   setStyle($('scope'), 'display', scoped ? 'block' : 'none');
-  vmGun.visible = !!s && !P.downed && P.vmLower < 0.97 && !scoped;
+  vmGun.visible = !!s && !P.downed && !P.out && P.vmLower < 0.97 && !scoped;
   // knife slash (with a little camera roll into the swing)
   let roll = -P.strafe * 0.018, pitchOff = 0;
   if (P.meleeT > 0) {
@@ -3021,8 +3090,9 @@ function updateWorld(dt) {
     if (u.spark) u.spark.scale.setScalar(0.22 + rnd() * 0.18);
     pu.sprite.visible = pu.t < 6 ? Math.sin(state.time * (pu.t < 3 ? 30 : 16)) > -0.3 : true;
     if (rnd() < dt * 12) particles.emit(_v.set(pu.sprite.position.x + (rnd() - 0.5) * 0.6, 0.3, pu.sprite.position.z + (rnd() - 0.5) * 0.6), 1, u.col, 0.4, 1.2, -1.5, 0.2);
-    if (Math.hypot(pu.sprite.position.x - player.pos.x, pu.sprite.position.z - player.pos.z) < 1.3 && !player.downed) {
-      collectPowerup(pu); scene.remove(pu.sprite); disposeMaterials(pu.sprite); powerups.splice(i, 1); continue;
+    const who = ctxs.find(c => !c.player.downed && !c.player.out && Math.hypot(pu.sprite.position.x - c.player.pos.x, pu.sprite.position.z - c.player.pos.z) < 1.3);
+    if (who) {
+      withCtx(who, () => collectPowerup(pu)); scene.remove(pu.sprite); disposeMaterials(pu.sprite); powerups.splice(i, 1); continue;
     }
     if (pu.t <= 0) { scene.remove(pu.sprite); disposeMaterials(pu.sprite); powerups.splice(i, 1); }
   }
@@ -3065,6 +3135,124 @@ function mergeInto(meshes, parent) {
 }
 windows.forEach(setBoards);
 setMachinePower(false);
+// ---------------------------------------------------------------------------
+// Players: everything that belongs to one player lives in a context; the module-level
+// variables (player, camera, pad, viewmodel rig, HUD suffix...) point at the active one
+// ---------------------------------------------------------------------------
+const ctxs = [];
+let ctx = null;
+function saveCtx(c) {
+  c.player = player; c.camera = camera; c.pad = pad; c.keys = keys; c.hs = HS;
+  c.mouseDown = mouseDown; c.mouseClicked = mouseClicked; c.adsHeld = adsHeld; c.interactHeld = interactHeld;
+  c.currentInteract = currentInteract; c.perksDirty = perksDirty; c.hitT = hitT; c.flashA = flashA;
+  c.rigGroup = rigGroup; c.vmRoot = vmRoot; c.vmGun = vmGun; c.armR = armR; c.armL = armL; c.vmKnife = vmKnife; c.vmBottle = vmBottle;
+  c.bottleMat = bottleMat; c.bottleLabel = bottleLabel; c.bottleArm = bottleArm; c.shells = shells; c.vmFlash = vmFlash;
+  c.vmModel = vmModel; c.flashT = flashT; c.muzzleLight = muzzleLight;
+}
+function loadCtx(c) {
+  player = c.player; camera = c.camera; pad = c.pad; keys = c.keys; HS = c.hs;
+  mouseDown = c.mouseDown; mouseClicked = c.mouseClicked; adsHeld = c.adsHeld; interactHeld = c.interactHeld;
+  currentInteract = c.currentInteract; perksDirty = c.perksDirty; hitT = c.hitT; flashA = c.flashA;
+  rigGroup = c.rigGroup; vmRoot = c.vmRoot; vmGun = c.vmGun; armR = c.armR; armL = c.armL; vmKnife = c.vmKnife; vmBottle = c.vmBottle;
+  bottleMat = c.bottleMat; bottleLabel = c.bottleLabel; bottleArm = c.bottleArm; shells = c.shells; vmFlash = c.vmFlash;
+  vmModel = c.vmModel; flashT = c.flashT; muzzleLight = c.muzzleLight;
+}
+function enter(c) { if (c === ctx || !c) return; saveCtx(ctx); loadCtx(c); ctx = c; }
+function withCtx(c, fn) { const prev = ctx; enter(c); try { return fn(); } finally { enter(prev); } }
+ctxs.push(ctx = { idx: 0 }); saveCtx(ctx);
+
+// a simple soldier so players can see each other, with a name tag that turns into a revive marker
+function tagTex(text, color) {
+  const c = makeCanvas(256, 64), g = c.getContext('2d');
+  g.font = 'bold 40px "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = '#000';
+  g.strokeText(text, 128, 46); g.fillStyle = color; g.fillText(text, 128, 46);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function makeAvatar(i) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const jacket = new THREE.MeshLambertMaterial({ color: i ? 0x2f4a6a : 0x4a5a32 }), dark = new THREE.MeshLambertMaterial({ color: 0x23262a });
+  const skin = new THREE.MeshLambertMaterial({ color: 0xc89878 });
+  addBox(body, 0.2, 0.85, 0.22, dark, -0.13, 0.43, 0); addBox(body, 0.2, 0.85, 0.22, dark, 0.13, 0.43, 0);
+  addBox(body, 0.55, 0.7, 0.3, jacket, 0, 1.2, 0);
+  addBox(body, 0.32, 0.34, 0.32, skin, 0, 1.75, 0); addBox(body, 0.36, 0.12, 0.36, dark, 0, 1.94, 0);
+  addBox(body, 0.15, 0.15, 0.55, jacket, 0.3, 1.35, -0.22); addBox(body, 0.15, 0.15, 0.5, jacket, -0.2, 1.35, -0.3);
+  addBox(body, 0.08, 0.12, 0.6, MAT.gunMetal, 0.08, 1.4, -0.55);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex('P' + (i + 1), i ? '#8fc4ff' : '#b8e07a'), depthTest: false, transparent: true }));
+  tag.scale.set(0.9, 0.22, 1); tag.position.y = 2.35; tag.renderOrder = 5; root.add(tag);
+  const help = tagTex('REVIVE P' + (i + 1), '#ff5050');
+  root.traverse(o => { if (o.isMesh) o.castShadow = HIGH; });
+  scene.add(root);
+  return { root, body, tag, normal: tag.material.map, help };
+}
+function updateAvatar(c) {
+  const A = c.avatar, P = c.player;
+  A.root.visible = !P.out;
+  A.root.position.set(P.pos.x, 0, P.pos.z); A.root.rotation.y = P.yaw;
+  A.body.rotation.x = P.downed ? -1.35 : 0; A.body.position.y = P.downed ? 0.3 : 0;
+  A.body.position.z = P.downed ? 0.9 : 0;
+  const map = P.downed && !P.selfRevive ? A.help : A.normal;
+  if (A.tag.material.map !== map) { A.tag.material.map = map; A.tag.material.needsUpdate = true; }
+  A.tag.position.y = P.downed ? 1.0 : 2.35;
+  A.tag.scale.set(P.downed ? 1.6 : 0.9, P.downed ? 0.4 : 0.22, 1);
+}
+
+// copy every CSS rule that names a HUD element so the second HUD looks the same
+function cloneHud() {
+  const h1 = $('hud'), h2 = h1.cloneNode(true), ids = new Set(['hud']);
+  h1.querySelectorAll('[id]').forEach(e => ids.add(e.id));
+  h2.id = 'hud_2'; h2.querySelectorAll('[id]').forEach(e => { e.id += '_2'; });
+  h1.classList.add('p1'); h2.classList.add('p2');
+  h1.after(h2);
+  const sheet = document.styleSheets[0], add = [];
+  for (const r of sheet.cssRules) {
+    if (!r.selectorText) continue;
+    const sel = r.selectorText.replace(/#([\w-]+)/g, (m, id) => ids.has(id) ? '#' + id + '_2' : m);
+    if (sel !== r.selectorText) add.push(sel + ' { ' + r.style.cssText + ' }');
+  }
+  for (const rule of add) sheet.insertRule(rule, sheet.cssRules.length);
+  h2.style.display = h1.style.display;
+}
+function setupSplit() {
+  if (ctxs.length > 1) return;
+  document.body.classList.add('split');
+  cloneHud();
+  const cam = new THREE.PerspectiveCamera(75, 1, 0.05, 200); scene.add(cam);
+  const fl = new THREE.SpotLight(0xfff1d6, 18, 30, 0.42, 0.55, 1.1); fl.position.set(0.3, -0.3, 0.1); cam.add(fl);
+  const ft = new THREE.Object3D(); ft.position.set(0, -0.2, -5); cam.add(ft); fl.target = ft;
+  const ml = new THREE.PointLight(0xffc070, 0, 10, 1.5); ml.position.set(0.2, -0.1, -0.8); cam.add(ml);
+  const p2 = makePlayer(); p2.yaw = player.yaw;
+  p2.pos.copy(player.pos).add(new THREE.Vector3(0, 0, 1.2)); collide(p2.pos, 0.35, 'p');
+  const c2 = { idx: 1, hs: '_2', player: p2, camera: cam, pad: newPad(), keys: {}, mouseDown: false, mouseClicked: false, adsHeld: false, interactHeld: false,
+    currentInteract: null, perksDirty: true, hitT: 0, flashA: 0, muzzleLight: ml, ...buildRig() };
+  c2.pad.active = true;
+  ctxs.push(c2);
+  withCtx(c2, () => { giveWeapon('sidearm', false); player.weapons[0].reserve = 32; });
+  for (const c of ctxs) c.avatar = makeAvatar(c.idx);
+  assignPads();
+}
+// player 2 always plays on a controller; with two controllers player 1 gets the first one as well as the keyboard
+function assignPads() {
+  if (ctxs.length < 2) return;
+  const idx = (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(g => g && g.connected).map(g => g.index);
+  ctxs[0].pad.slot = idx.length >= 2 ? idx[0] : null;
+  ctxs[1].pad.slot = idx.length >= 2 ? idx[1] : idx.length ? idx[0] : null;
+}
+function renderSplit(showVm) {
+  const w = innerWidth, h = innerHeight / 2;
+  renderer.setScissorTest(true);
+  for (const c of ctxs) {
+    enter(c);
+    const y = c.idx === 0 ? h : 0;
+    renderer.setViewport(0, y, w, h); renderer.setScissor(0, y, w, h);
+    if (camera.aspect !== w / h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
+    vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
+    for (const o of ctxs) { o.avatar.root.visible = o !== c && !o.player.out; (o === ctx ? rigGroup : o.rigGroup).visible = o === c; }
+    renderer.clear(); renderer.render(scene, camera);
+    if (showVm) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  }
+  enter(ctxs[0]);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
 giveWeapon('sidearm', false);
 player.weapons[0].reserve = 32;
 camera.position.set(player.pos.x, EYE, player.pos.z);
@@ -3095,13 +3283,15 @@ function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   updatePerf(raw);
-  pollPad(dt);
+  assignPads();
+  for (const c of ctxs) { enter(c); pollPad(dt); } enter(ctxs[0]);
   if (canPlay()) {
     state.time += dt;
-    const pc = toC(player.pos.x) + toC(player.pos.z) * W;
-    if (flowDirty || pc !== flowCell) computeFlow();
-    updatePlayer(dt);
-    for (const z of zombies) updateZombie(z, dt);
+    if (flowDirty || flowKey() !== flowCell) computeFlow();
+    for (const c of ctxs) { enter(c); updatePlayer(dt); } enter(ctxs[0]);
+    if (ctxs.length > 1 && !state.over && ctxs.every(c => c.player.out || (c.player.downed && !c.player.selfRevive))) gameOver();
+    for (const z of zombies) { if (ctxs.length > 1) enter(zTarget(z)); updateZombie(z, dt); }
+    enter(ctxs[0]);
     for (let i = zombies.length - 1; i >= 0; i--) if (zombies[i].removed) zombies.splice(i, 1);
     separateZombies();
     updateProjectiles(dt);
@@ -3111,9 +3301,7 @@ function frame(now) {
     updateDebris(dt);
     tracers.update(dt);
     dust.update(dt);
-    updateViewmodel(dt);
-    updateHUD(dt);
-    updateBossBar(dt);
+    for (const c of ctxs) { enter(c); updateViewmodel(dt); updateHUD(dt); updateBossBar(dt); if (c.avatar) updateAvatar(c); } enter(ctxs[0]);
     updateListener();
   } else if (!state.started) {
     // slow idle pan on the title screen
@@ -3125,7 +3313,8 @@ function frame(now) {
   updateAudio(dt);
   if (DEBUG) { renderer.info.autoReset = false; renderer.info.reset(); }
   const showVm = state.started && !state.over;
-  if (HIGH) { rpVm.enabled = showVm; composer.render(dt); }
+  if (ctxs.length > 1) renderSplit(showVm);
+  else if (HIGH) { rpVm.enabled = showVm; composer.render(dt); }
   else {
     renderer.clear();
     renderer.render(scene, camera);
@@ -3134,4 +3323,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-if (DEBUG) window.LL = { state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, spawnBoss, AU, Music, flung, wDef, curSlot, machines };
+if (DEBUG) window.LL = { state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, spawnBoss, ctxs, enter, withCtx, setupSplit, startGame, AU, Music, flung, wDef, curSlot, machines };

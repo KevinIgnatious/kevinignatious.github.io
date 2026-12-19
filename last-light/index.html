@@ -70,6 +70,28 @@
   .audio { display: flex; gap: 18px; margin-top: 14px; font-size: 13px; color: #bbb; cursor: default; padding: 8px 14px; background: rgba(0,0,0,.35); border-radius: 8px; }
   .audio label { display: flex; align-items: center; gap: 6px; }
   .audio input { width: 90px; accent-color: #c21414; cursor: pointer; }
+  #split { margin-top: 4px; font: inherit; font-size: 17px; font-weight: 700; color: #f2d16b; background: rgba(194,20,20,.25); border: 1px solid #c21414; border-radius: 6px; padding: 10px 22px; cursor: pointer; }
+  #split:hover { background: rgba(194,20,20,.45); }
+  #downed .sub { font-size: 16px; color: #eee; font-weight: 400; margin-top: 6px; }
+  /* split screen: player 1 on top, player 2 below, smaller HUD text */
+  body.split #hud.p1 { bottom: 50%; }
+  body.split #hud.p2 { top: 50%; border-top: 3px solid #000; }
+  body.split #round { font-size: 46px; left: 20px; bottom: 10px; }
+  body.split #points { font-size: 21px; left: 20px; bottom: 66px; }
+  body.split #pops { left: 110px; bottom: 70px; }
+  body.split #perks { left: 20px; bottom: 96px; }
+  body.split .perk { width: 28px; height: 28px; font-size: 12px; }
+  body.split #weapon { right: 20px; bottom: 10px; }
+  body.split #wname { font-size: 14px; }
+  body.split #ammo { font-size: 27px; }
+  body.split #ammo small { font-size: 15px; }
+  body.split #nades, body.split #captured { font-size: 12px; }
+  body.split #announce { font-size: 28px; top: 14%; }
+  body.split #prompt { font-size: 15px; }
+  body.split #downed { font-size: 26px; }
+  body.split #boss { top: 8px; }
+  body.split #bossname { font-size: 14px; margin-bottom: 3px; }
+  body.split #bossbar { height: 8px; }
   #gfx:hover { background: rgba(255,255,255,.16); }
   #prompt b.btn { display: inline-block; min-width: 1.3em; color: #f0a0e6; }
   .padonly { display: none; }
@@ -136,6 +158,8 @@
   Rebuild the window barriers to slow them down. Headshots pay more.</div>
   <div class="tips">Rare crate prize: the <b>Vortex Siphon</b>. Hold fire to drag the dead into its chamber, then aim (right click / L2) to fire them back out.</div>
   <div class="go"><span class="kbonly">Click to deploy</span><span class="padonly">Press &#10005; to deploy</span></div>
+  <button id="split" type="button">Split Screen: 2 Players <span class="padonly">(&#9651;)</span></button>
+  <div class="tips">Split screen: player 1 uses keyboard &amp; mouse (or the first controller), player 2 uses a controller. Hold use next to a downed teammate to revive them.</div>
   <button id="gfx" type="button">Graphics: High</button>
   <div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div>
   <div id="best" class="tips"></div>
