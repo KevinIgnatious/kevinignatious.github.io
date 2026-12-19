@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Light</title>
+<meta name="claude:search" content="A first-person round-based zombie survival shooter. Hold a dark outpost against waves of the undead, earn points to buy weapons off the walls, open new rooms, restore power, drink perk tonics and gamble at a mystery crate. Blocky low-poly 3D with red emergency lighting, in the style of wave-based zombie modes.">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #eee; user-select: none; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(150,0,0,0.9) 100%); opacity: 0; transition: opacity .15s; }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  #cross i { position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
+  #cross .h { width: 8px; height: 2px; top: -1px; }
+  #cross .v { width: 2px; height: 8px; left: -1px; }
+  #hit { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; opacity: 0; }
+  #hit::before, #hit::after { content: ""; position: absolute; left: 10px; top: -2px; width: 2px; height: 26px; background: #fff; transform: rotate(45deg); }
+  #hit::after { transform: rotate(-45deg); }
+  #hit.kill::before, #hit.kill::after { background: #ff4040; }
+  #round { position: absolute; left: 34px; bottom: 26px; font-size: 76px; font-weight: 900; color: #b30d0d; text-shadow: 0 0 12px rgba(255,0,0,.45), 2px 2px 0 #000; font-family: Georgia, serif; letter-spacing: 2px; transition: color .6s; }
+  #round.flash { color: #fff; }
+  #points { position: absolute; left: 34px; bottom: 120px; font-size: 30px; font-weight: 700; color: #f2d16b; text-shadow: 2px 2px 0 #000; }
+  #pops { position: absolute; left: 150px; bottom: 128px; width: 200px; height: 80px; }
+  .pop { position: absolute; left: 0; bottom: 0; font-weight: 700; color: #f2d16b; text-shadow: 1px 1px 0 #000; animation: popup 0.9s ease-out forwards; }
+  .pop.neg { color: #e04848; }
+  @keyframes popup { from { transform: translate(0,0); opacity: 1; } to { transform: translate(60px,-60px); opacity: 0; } }
+  #perks { position: absolute; left: 34px; bottom: 166px; display: flex; gap: 8px; }
+  .perk { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px; color: #fff; border: 2px solid rgba(255,255,255,.8); box-shadow: 0 0 10px currentColor; text-shadow: 1px 1px 0 #000; }
+  #weapon { position: absolute; right: 34px; bottom: 30px; text-align: right; text-shadow: 2px 2px 0 #000; }
+  #wname { font-size: 18px; color: #ddd; letter-spacing: 1px; }
+  #wname.forged { color: #c79bff; }
+  #wname.ascended { color: #ffb347; text-shadow: 0 0 8px rgba(255,140,0,.7), 2px 2px 0 #000; }
+  #captured { font-size: 18px; color: #7fe8ff; letter-spacing: 3px; }
+  #ammo { font-size: 40px; font-weight: 800; }
+  #ammo small { font-size: 22px; color: #aaa; }
+  #ammo.low { color: #ff5a3c; }
+  #nades { font-size: 15px; color: #bbb; margin-top: 4px; }
+  #prompt { position: absolute; left: 0; right: 0; top: 62%; text-align: center; font-size: 19px; text-shadow: 2px 2px 2px #000; }
+  #prompt b { color: #f2d16b; }
+  #announce { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: 46px; font-weight: 900; letter-spacing: 3px; opacity: 0; text-shadow: 0 0 18px rgba(0,0,0,.9), 2px 2px 0 #000; transition: opacity .3s; }
+  #scope { display: none; position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 33vmin, rgba(0,0,0,.6) 33.4vmin, #000 35vmin); pointer-events: none; }
+  #scope i { position: absolute; background: rgba(0,0,0,.85); }
+  #scope .sh { left: calc(50% - 33vmin); width: 66vmin; top: 50%; height: 1px; }
+  #scope .sv { top: calc(50% - 33vmin); height: 66vmin; left: 50%; width: 1px; }
+  #boss { display: none; position: absolute; top: 22px; left: 50%; transform: translateX(-50%); width: min(520px, 60vw); text-align: center; }
+  #bossname { font-family: Georgia, serif; font-size: 20px; letter-spacing: 6px; color: #ff4a3a; text-shadow: 0 0 10px rgba(255,0,0,.6), 2px 2px 0 #000; margin-bottom: 6px; }
+  #bossbar { height: 12px; background: rgba(0,0,0,.6); border: 1px solid #6a1010; border-radius: 3px; overflow: hidden; }
+  #bossfill { height: 100%; width: 100%; background: linear-gradient(90deg, #7a0808, #e02a1a); transition: width .15s; }
+  #timers { position: absolute; left: 0; right: 0; bottom: 30px; display: flex; justify-content: center; gap: 14px; }
+  .timer { padding: 6px 12px; border-radius: 6px; background: rgba(0,0,0,.5); font-weight: 800; font-size: 15px; border: 2px solid currentColor; }
+  #fps { position: absolute; right: 14px; top: 10px; font: 12px monospace; color: #9f9; background: rgba(0,0,0,.5); padding: 3px 7px; border-radius: 4px; display: none; }
+  #downed { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 34px; color: #ff5050; font-weight: 900; display: none; text-shadow: 2px 2px 0 #000; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(40,6,6,.86), rgba(0,0,0,.96)); text-align: center; z-index: 5; cursor: pointer; }
+  .screen h1 { font-family: Georgia, serif; font-size: 84px; margin: 0; color: #c21414; letter-spacing: 10px; text-shadow: 0 0 30px rgba(255,0,0,.5), 3px 3px 0 #000; }
+  .screen h2 { font-size: 26px; margin: 8px 0 22px; color: #ddd; font-weight: 400; letter-spacing: 3px; }
+  .screen .go { font-size: 24px; color: #f2d16b; margin: 22px 0; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .controls { display: grid; grid-template-columns: auto auto; gap: 4px 22px; font-size: 15px; color: #bbb; text-align: left; background: rgba(0,0,0,.45); padding: 16px 26px; border-radius: 8px; border: 1px solid #333; }
+  .controls b { color: #fff; }
+  .tips { max-width: 640px; font-size: 14px; color: #999; margin-top: 16px; line-height: 1.5; }
+  .stats { font-size: 20px; line-height: 1.8; color: #ccc; }
+  .stats b { color: #f2d16b; }
+  #pause, #over { display: none; }
+  .ctrl { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  .controls h3 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 14px; color: #f2d16b; letter-spacing: 2px; font-weight: 700; }
+  #gfx { margin-top: 14px; font: inherit; font-size: 14px; color: #ddd; background: rgba(255,255,255,.08); border: 1px solid #555; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+  .audio { display: flex; gap: 18px; margin-top: 14px; font-size: 13px; color: #bbb; cursor: default; padding: 8px 14px; background: rgba(0,0,0,.35); border-radius: 8px; }
+  .audio label { display: flex; align-items: center; gap: 6px; }
+  .audio input { width: 90px; accent-color: #c21414; cursor: pointer; }
+  #split { margin-top: 4px; font: inherit; font-size: 17px; font-weight: 700; color: #f2d16b; background: rgba(194,20,20,.25); border: 1px solid #c21414; border-radius: 6px; padding: 10px 22px; cursor: pointer; }
+  #split:hover { background: rgba(194,20,20,.45); }
+  #downed .sub { font-size: 16px; color: #eee; font-weight: 400; margin-top: 6px; }
+  /* split screen: player 1 on top, player 2 below, smaller HUD text */
+  body.split #hud.p1 { bottom: 50%; }
+  body.split #hud.p2 { top: 50%; border-top: 3px solid #000; }
+  body.split #round { font-size: 46px; left: 20px; bottom: 10px; }
+  body.split #points { font-size: 21px; left: 20px; bottom: 66px; }
+  body.split #pops { left: 110px; bottom: 70px; }
+  body.split #perks { left: 20px; bottom: 96px; }
+  body.split .perk { width: 28px; height: 28px; font-size: 12px; }
+  body.split #weapon { right: 20px; bottom: 10px; }
+  body.split #wname { font-size: 14px; }
+  body.split #ammo { font-size: 27px; }
+  body.split #ammo small { font-size: 15px; }
+  body.split #nades, body.split #captured { font-size: 12px; }
+  body.split #announce { font-size: 28px; top: 14%; }
+  body.split #prompt { font-size: 15px; }
+  body.split #downed { font-size: 26px; }
+  body.split #boss { top: 8px; }
+  body.split #bossname { font-size: 14px; margin-bottom: 3px; }
+  body.split #bossbar { height: 8px; }
+  #gfx:hover { background: rgba(255,255,255,.16); }
+  #prompt b.btn { display: inline-block; min-width: 1.3em; color: #f0a0e6; }
+  .padonly { display: none; }
+  body.pad .padonly { display: inline; }
+  body.pad .kbonly { display: none; }
+  #mobile { display: none; color: #f88; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="vignette"></div>
+  <div id="flash"></div>
+  <div id="cross"><i class="h" style="left:-14px"></i><i class="h" style="left:6px"></i><i class="v" style="top:-14px"></i><i class="v" style="top:6px"></i></div>
+  <div id="hit"></div>
+  <div id="announce"></div>
+  <div id="downed">YOU ARE DOWN</div>
+  <div id="fps"></div>
+  <div id="prompt"></div>
+  <div id="timers"></div>
+  <div id="perks"></div>
+  <div id="pops"></div>
+  <div id="points">500</div>
+  <div id="round"></div>
+  <div id="scope"><i class="sh"></i><i class="sv"></i></div>
+  <div id="boss"><div id="bossname">THE BRUTE</div><div id="bossbar"><div id="bossfill"></div></div></div>
+  <div id="weapon"><div id="wname"></div><div id="ammo"></div><div id="nades"></div><div id="captured"></div></div>
+</div>
+
+<div id="menu" class="screen">
+  <h1>LAST LIGHT</h1>
+  <h2>Hold the outpost. Survive the night.</h2>
+  <div class="ctrl">
+  <div class="controls">
+    <h3>KEYBOARD &amp; MOUSE</h3>
+    <b>WASD</b><span>Move</span>
+    <b>Mouse</b><span>Look</span>
+    <b>Left click</b><span>Fire</span>
+    <b>Right click</b><span>Aim down sights</span>
+    <b>Shift</b><span>Sprint</span>
+    <b>R</b><span>Reload</span>
+    <b>F</b><span>Buy / use / hold to rebuild barriers</span>
+    <b>V</b><span>Knife</span>
+    <b>G</b><span>Throw grenade</span>
+    <b>1 / 2 / Wheel</b><span>Switch weapon</span>
+    <b>Esc</b><span>Pause</span>
+    <b>P</b><span>Show frame rate</span>
+  </div>
+  <div class="controls">
+    <h3>CONTROLLER (PS5 / XBOX)</h3>
+    <b>Left stick</b><span>Move (click L3 to sprint)</span>
+    <b>Right stick</b><span>Look</span>
+    <b>R2 / L2</b><span>Fire / aim down sights</span>
+    <b>&#9633; Square</b><span>Reload, or buy / use</span>
+    <b>&#10005; Cross</b><span>Buy / use (hold to rebuild)</span>
+    <b>&#9675; Circle / R3</b><span>Knife</span>
+    <b>R1 / L1</b><span>Throw grenade</span>
+    <b>&#9651; Triangle</b><span>Switch weapon</span>
+    <b>Options</b><span>Pause</span>
+  </div>
+  </div>
+  <div class="tips">Plug in your controller (USB or Bluetooth) and press any button so the browser can see it.</div>
+  <div class="tips">Earn points by shooting the dead. Buy weapons off the walls, clear debris to open new rooms,
+  restore the power to wake the tonic machines and the Forge, and gamble at the Mystery Crate.
+  Rebuild the window barriers to slow them down. Headshots pay more.</div>
+  <div class="tips">Rare crate prize: the <b>Vortex Siphon</b>. Hold fire to drag the dead into its chamber, then aim (right click / L2) to fire them back out.</div>
+  <div class="go"><span class="kbonly">Click to deploy</span><span class="padonly">Press &#10005; to deploy</span></div>
+  <button id="split" type="button">Split Screen: 2 Players <span class="padonly">(&#9651;)</span></button>
+  <div class="tips">Split screen: player 1 uses keyboard &amp; mouse (or the first controller), player 2 uses a controller. Hold use next to a downed teammate to revive them.</div>
+  <button id="gfx" type="button">Graphics: High</button>
+  <div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div>
+  <div id="best" class="tips"></div>
+  <div id="mobile">This game needs a keyboard and mouse.</div>
+</div>
+<div id="pause" class="screen"><h1 style="font-size:60px">PAUSED</h1><div class="go"><span class="kbonly">Click to resume</span><span class="padonly">Press &#10005; to resume</span></div><div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div></div>
+<div id="over" class="screen">
+  <h1 style="font-size:66px">YOU DIED</h1>
+  <h2 id="survived"></h2>
+  <div class="stats" id="stats"></div>
+  <div class="go"><span class="kbonly">Click to try again</span><span class="padonly">Press &#10005; to try again</span></div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
