@@ -41,6 +41,10 @@
   #prompt { position: absolute; left: 0; right: 0; top: 62%; text-align: center; font-size: 19px; text-shadow: 2px 2px 2px #000; }
   #prompt b { color: #f2d16b; }
   #announce { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-size: 46px; font-weight: 900; letter-spacing: 3px; opacity: 0; text-shadow: 0 0 18px rgba(0,0,0,.9), 2px 2px 0 #000; transition: opacity .3s; }
+  #scope { display: none; position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 33vmin, rgba(0,0,0,.6) 33.4vmin, #000 35vmin); pointer-events: none; }
+  #scope i { position: absolute; background: rgba(0,0,0,.85); }
+  #scope .sh { left: calc(50% - 33vmin); width: 66vmin; top: 50%; height: 1px; }
+  #scope .sv { top: calc(50% - 33vmin); height: 66vmin; left: 50%; width: 1px; }
   #boss { display: none; position: absolute; top: 22px; left: 50%; transform: translateX(-50%); width: min(520px, 60vw); text-align: center; }
   #bossname { font-family: Georgia, serif; font-size: 20px; letter-spacing: 6px; color: #ff4a3a; text-shadow: 0 0 10px rgba(255,0,0,.6), 2px 2px 0 #000; margin-bottom: 6px; }
   #bossbar { height: 12px; background: rgba(0,0,0,.6); border: 1px solid #6a1010; border-radius: 3px; overflow: hidden; }
@@ -89,6 +93,7 @@
   <div id="pops"></div>
   <div id="points">500</div>
   <div id="round"></div>
+  <div id="scope"><i class="sh"></i><i class="sv"></i></div>
   <div id="boss"><div id="bossname">THE BRUTE</div><div id="bossbar"><div id="bossfill"></div></div></div>
   <div id="weapon"><div id="wname"></div><div id="ammo"></div><div id="nades"></div><div id="captured"></div></div>
 </div>

@@ -332,7 +332,8 @@ function gunModel(key, level = 0) {
   let tip = -0.4, mag = null, pump = null, orb = null, spin = null;
   // grip = right hand, fore = left hand, port = where shells eject / get loaded
   let grip = [0, -0.08, 0.03], fore = [0, -0.04, -0.3], port = [0.04, 0.06, -0.05];
-  const sights = (front, rear, y) => { addBox(g, 0.012, 0.025, 0.012, M2, 0, y, front); addBox(g, 0.035, 0.02, 0.015, M2, 0, y, rear); };
+  // front post, and a notched rear sight so the post shows through the gap when aiming
+  const sights = (front, rear, y) => { addBox(g, 0.01, 0.025, 0.012, M2, 0, y, front); addBox(g, 0.036, 0.008, 0.015, M2, 0, y - 0.006, rear); for (const x of [-0.013, 0.013]) addBox(g, 0.01, 0.02, 0.015, M2, x, y, rear); };
   switch (d.cls) {
     case 'pistol':
       addBox(g, 0.06, 0.07, 0.26, M, 0, 0.03, -0.1);
@@ -443,6 +444,9 @@ function gunModel(key, level = 0) {
     }
   }
   g.userData.tip = new THREE.Vector3(0, 0.03, tip);
+  // the line the eye looks down when aiming: [height of the sight tops, z of the rear sight]
+  const SIGHT = { pistol: [0.083, 0.01], cannon: [0.101, 0], smg: [0.111, 0.04], rifle: [0.111, 0.06], lmg: [0.152, 0], sniper: [0.12, 0.06], shotgun: [0.083, 0], boom: [0.07, 0.06], ray: [0.131, -0.02], vortex: [0.1, 0] }[d.cls];
+  g.userData.sight = new THREE.Vector3(0, SIGHT[0], SIGHT[1]);
   g.userData.grip = new THREE.Vector3(...grip);
   g.userData.fore = new THREE.Vector3(...fore);
   g.userData.port = new THREE.Vector3(...port);
@@ -2837,7 +2841,7 @@ function updatePlayer(dt) {
   } else windows.forEach(w => { w.repairT = Math.min(w.repairT, 0.2); });
 }
 
-const _vmT = new THREE.Vector3(), _hip = new THREE.Vector3(0.2, -0.2, -0.48), _adsP = new THREE.Vector3(0, -0.135, -0.36);
+const _vmT = new THREE.Vector3(), _hip = new THREE.Vector3(0.2, -0.2, -0.48), _adsP = new THREE.Vector3(0, -0.135, -0.36), _adsT = new THREE.Vector3();
 const _lt = new THREE.Vector3(), _tmp = new THREE.Vector3();
 const lerpN = (a, b, t) => a + (b - a) * t;
 const ease = t => t * t * (3 - 2 * t);
@@ -2873,11 +2877,14 @@ function updateViewmodel(dt) {
   if (Math.abs(dyaw) > 1) dyaw = 0;
   P.swayX = lerpN(P.swayX, Math.max(-0.05, Math.min(0.05, dyaw * 0.6)), Math.min(1, dt * 10));
   P.swayY = lerpN(P.swayY, Math.max(-0.05, Math.min(0.05, dpitch * 0.6)), Math.min(1, dt * 10));
-  const target = _vmT.copy(_hip).lerp(_adsP, P.ads);
+  // aiming puts the gun's sight line exactly on the centre of the screen
+  if (mdl) { const sg = mdl.userData.sight; _adsT.set(-sg.x * VM_SCALE, -sg.y * VM_SCALE + 0.0015, -0.27 - sg.z * VM_SCALE); } else _adsT.copy(_adsP);
+  const target = _vmT.copy(_hip).lerp(_adsT, P.ads);
+  const steady = 1 - P.ads * 0.92;
   const bobA = (1 - P.ads * 0.85) * Math.min(1, sp / 4) * (P.sprinting ? 1.8 : 1);
-  target.x += Math.cos(P.bob) * 0.012 * bobA + P.swayX * (1 - P.ads * 0.7);
-  target.y += Math.abs(Math.sin(P.bob)) * 0.014 * bobA - P.swayY * (1 - P.ads * 0.7);
-  let rx = 0, ry = P.swayX * 1.5, rz = -P.swayX * 2;
+  target.x += Math.cos(P.bob) * 0.012 * bobA + P.swayX * steady;
+  target.y += Math.abs(Math.sin(P.bob)) * 0.014 * bobA - P.swayY * steady;
+  let rx = 0, ry = P.swayX * 1.5 * steady, rz = -P.swayX * 2 * steady;
   if (P.sprinting) { target.x += 0.06; target.y -= 0.06; ry += 0.65; rx -= 0.3; rz += Math.sin(P.bob) * 0.06; }
   // gun ducks out of view for the knife or a drink
   const lowerGoal = P.drink || P.meleeT > 0 ? 1 : 0;
@@ -2921,7 +2928,7 @@ function updateViewmodel(dt) {
   }
   if (mdl) armL.position.lerp(_lt, Math.min(1, dt * 25));
   if (P.swapT > 0) { target.y -= P.swapT * 0.8; rx -= P.swapT * 1.4; }
-  target.z += P.recoil * 0.07; rx += P.recoil * 0.14;
+  target.z += P.recoil * 0.07; rx += P.recoil * 0.14 * (1 - P.ads * 0.75); target.y -= P.recoil * 0.01 * P.ads;
   if (mdl && mdl.userData.orb) {
     const pw = P.vortexPow || 0, cap = (s && s.captured) || 0;
     mdl.userData.orb.scale.setScalar(1 + cap * 0.45 + pw * 0.35 + Math.sin(state.time * 20) * 0.08 * pw);
@@ -2930,7 +2937,9 @@ function updateViewmodel(dt) {
   }
   vmRoot.position.lerp(target, Math.min(1, dt * 18));
   vmRoot.rotation.set(rx, ry, rz);
-  vmGun.visible = !!s && !P.downed && P.vmLower < 0.97;
+  const scoped = !!(d && d.zoom) && P.ads > 0.85;
+  setStyle($('scope'), 'display', scoped ? 'block' : 'none');
+  vmGun.visible = !!s && !P.downed && P.vmLower < 0.97 && !scoped;
   // knife slash (with a little camera roll into the swing)
   let roll = -P.strafe * 0.018, pitchOff = 0;
   if (P.meleeT > 0) {
