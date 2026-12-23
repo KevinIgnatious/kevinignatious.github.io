@@ -95,6 +95,9 @@ renderer.shadowMap.enabled = HIGH;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 
+// skip the shading maths for lights that are out of reach or behind the surface; the picture is identical
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight,/g, 'if ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0 ) RE_Direct( directLight,');
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x141a26);
 scene.fog = new THREE.FogExp2(0x141a26, 0.021);
@@ -105,18 +108,21 @@ scene.add(camera);
 
 const vmScene = new THREE.Scene();
 const vmCam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.01, 10);
-if (HIGH) { scene.environment = vmScene.environment = ART.makeEnvironment(renderer); scene.environmentIntensity = 0.55; vmScene.environmentIntensity = 1.5; }
+// reflections only go to surfaces that visibly reflect (steel, damp flagstones, the weapon in your hands)
+const reflections = HIGH ? ART.makeEnvironment(renderer) : null;
+if (HIGH) { vmScene.environment = reflections; vmScene.environmentIntensity = 1.5; }
 vmScene.add(new THREE.HemisphereLight(0xa8b4cc, 0x5a4028, HIGH ? 0.5 : 1.3));
 const vmSun = new THREE.DirectionalLight(0xffc98a, 2.1); vmSun.position.set(-1, 2, 1); vmScene.add(vmSun);
 
 // post-processing: world, then the weapon on top, then bloom so muzzle flashes, eyes and glowing things bleed light
 const composer = new THREE.EffectComposer(renderer);
-composer.renderTarget1.samples = composer.renderTarget2.samples = 4;
+composer.renderTarget2.samples = 4; // everything is drawn into this one; no pass writes to the other
 const rpMain = new THREE.RenderPass(scene, camera);
 const rpVm = new THREE.RenderPass(vmScene, vmCam); rpVm.clear = false; rpVm.clearDepth = true;
 const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.38, 0.55, 1.5);
-composer.addPass(rpMain); composer.addPass(rpVm); composer.addPass(bloom); composer.addPass(new THREE.OutputPass());
-const grade = ART.gradePass(); composer.addPass(grade);
+composer.addPass(rpMain); composer.addPass(rpVm); composer.addPass(bloom);
+const bloomSize = bloom.setSize; bloom.setSize = (w, h) => bloomSize.call(bloom, w / 2, h / 2); // glow is soft, half size is plenty
+const grade = ART.gradePass(renderer.toneMappingExposure); composer.addPass(grade);
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -138,8 +144,8 @@ function makeTex(size, fn, rx = 1, ry = 1) {
 }
 // lit materials: physically based on High, plain diffuse on Low
 function lit(o = {}) {
-  if (HIGH) return new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
-  const { roughness, metalness, normalMap, roughnessMap, normalScale, envMapIntensity, ...rest } = o;
+  if (HIGH) return new THREE.MeshStandardMaterial({ roughness: 0.85, ...(o.metalness > 0.3 ? { envMap: reflections, envMapIntensity: 0.55 } : {}), ...o });
+  const { roughness, metalness, envMap, normalMap, roughnessMap, normalScale, envMapIntensity, ...rest } = o;
   return new THREE.MeshLambertMaterial(rest);
 }
 const SURF = ART.makeSurfaces(HIGH, W, H);
@@ -151,7 +157,7 @@ const tiled = (m, how) => { m.userData.tile = how; return m; }; // 'grain': foll
 const MAT = {
   wall: tiled(lit(SURF.wall), 'bay'),
   stone: tiled(lit(SURF.stone), 'metre'),
-  floor: lit(SURF.floor),
+  floor: lit({ ...SURF.floor, envMap: reflections, envMapIntensity: 0.55 }),
   dirt: lit({ ...SURF.earth, emissive: 0x3a4a68, emissiveMap: SURF.earth.map, emissiveIntensity: 0.5 }),
   ceiling: lit(SURF.boards),
   wood: tiled(lit(SURF.wood), 'grain'),
@@ -957,7 +963,7 @@ const roomLights = ROOM_LIGHTS.map(([cx, cy], i) => {
   halo.scale.set(2.6, 1.7, 1); halo.position.set(x, y + 0.15, z); scene.add(halo); l.userData.halo = halo;
   return l;
 });
-const hemi = new THREE.HemisphereLight(0x8c9cba, 0x5a4630, 1.35); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0x9a9ca8, 0x6a5038, 1.6); scene.add(hemi);
 // the lantern on your belt
 const flashlight = new THREE.SpotLight(0xffdcae, 15, 34, 0.66, 1, 0.75);
 flashlight.position.set(0.3, -0.3, 0.1); camera.add(flashlight);
@@ -1208,7 +1214,7 @@ const power = (() => {
       state.power = true; pivot.rotation.x = 0.7;
       SFX.power(); announce('POWER RESTORED', '#ffd36b'); setMachinePower(true); machineHum();
       roomLights.forEach(l => { l.color.set(0xffb066); l.userData.base = 38; l.userData.halo.material.opacity = 0.75; });
-      fixtureMat.color.set(0xffc26a).multiplyScalar(2.2); hemi.intensity = 1.6;
+      fixtureMat.color.set(0xffc26a).multiplyScalar(2.2); hemi.intensity = 1.85;
     },
   });
   return { g };
@@ -1488,7 +1494,23 @@ function zTarget(z) {
 // ---------------------------------------------------------------------------
 // Zombies
 // ---------------------------------------------------------------------------
-const ZG = ART.makeFigure();
+const ZG = ART.makeFigure(HIGH ? 1 : 0.7);
+// lighter copies for figures further off
+const farGeo = new Map(), nearGeo = new Map();
+for (const [k, g] of Object.entries(ART.makeFigure(HIGH ? 0.45 : 0.38, false))) { farGeo.set(ZG[k], g); nearGeo.set(g, ZG[k]); }
+let lodT = 0;
+function updateLOD(dt) {
+  if ((lodT -= dt) > 0) return;
+  lodT = 0.15;
+  for (const z of zombies) {
+    let d = 1e9; for (const c of ctxs) d = Math.min(d, Math.hypot(c.player.pos.x - z.pos.x, c.player.pos.z - z.pos.z));
+    const far = z.far ? d > 10 : d > 11.5; // a little slack so they don't flip back and forth
+    if (far === !!z.far) continue;
+    z.far = far; const map = far ? farGeo : nearGeo;
+    z.root.traverse(o => { const g = o.isMesh && map.get(o.geometry); if (g) o.geometry = g; });
+    for (const p of z.parts) if (p !== z.armL && p !== z.armR) p.castShadow = HIGH && !far;
+  }
+}
 const cloth = (hex, blood = 0.8, o = {}) => lit({ ...ART.cloth(hex, blood, HIGH), vertexColors: true, ...o });
 const flesh = hex => lit({ ...ART.flesh(hex, HIGH), vertexColors: true });
 const ZMAT = {
@@ -3039,7 +3061,9 @@ function tileUV(g, m, how) {
 }
 function mergeInto(meshes, parent) {
   parent.updateWorldMatrix(true, true);
-  const inv = parent.matrixWorld.clone().invert(), rel = new THREE.Matrix4(), byMat = new Map();
+  // the level is split into 21 m blocks so whatever is off screen is skipped
+  const inv = parent.matrixWorld.clone().invert(), rel = new THREE.Matrix4(), byMat = new Map(), at = new THREE.Vector3();
+  const block = v => Math.max(0, Math.min(3, Math.floor(v / 21)));
   for (const m of meshes) {
     m.updateWorldMatrix(true, false);
     let g = m.geometry.clone();
@@ -3047,11 +3071,13 @@ function mergeInto(meshes, parent) {
     if (how && !m.userData.tiled) tileUV(g, m, how);
     g.applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld));
     if (how === 'bay') tileUV(g, m, 'bay2');
-    if (!byMat.has(m.material)) byMat.set(m.material, []);
-    byMat.get(m.material).push(g);
+    at.setFromMatrixPosition(m.matrixWorld);
+    const key = m.material.uuid + (parent === level ? block(at.x) + ',' + block(at.z) : '');
+    if (!byMat.has(key)) byMat.set(key, [m.material]);
+    byMat.get(key).push(g);
   }
   for (const m of meshes) m.removeFromParent();
-  for (const [mat, geos] of byMat) {
+  for (const [mat, ...geos] of byMat.values()) {
     const mesh = new THREE.Mesh(THREE.mergeGeometries(geos, false), mat);
     geos.forEach(g => g.dispose());
     mesh.receiveShadow = !mat.isMeshBasicMaterial; mesh.castShadow = HIGH && parent !== level; parent.add(mesh); // fixed trim hugs the walls, its shadows aren't worth a second pass
@@ -3288,8 +3314,8 @@ camera.rotation.set(0, player.yaw, 0);
 const perf = { t: 0, n: 0, scale: renderer.getPixelRatio(), max: renderer.getPixelRatio(), cool: 0, show: false };
 function applyScale(sc) {
   perf.scale = sc;
-  renderer.setPixelRatio(sc); composer.setPixelRatio(sc);
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  composer.renderTarget2.samples = sc < perf.max * 0.8 ? 2 : 4; // struggling machines also get lighter edge smoothing
+  renderer.setPixelRatio(sc); composer.setPixelRatio(sc); // each resizes its own buffers
   grade.uniforms.px.value.set(1 / (innerWidth * sc), 1 / (innerHeight * sc));
 }
 function updatePerf(raw) {
@@ -3298,14 +3324,14 @@ function updatePerf(raw) {
   if (perf.t < 1.5) return;
   const fps = perf.n / perf.t; perf.t = perf.n = 0;
   if (canPlay()) {
-    if (fps < 48 && perf.scale > 0.6) { applyScale(Math.max(0.6, Math.round((perf.scale - 0.15) * 100) / 100)); perf.cool = 20; }
+    if (fps < 48 && perf.scale > 0.6) { applyScale(Math.max(0.6, Math.round(Math.min(perf.scale - 0.1, perf.scale * Math.sqrt(fps / 60)) * 100) / 100)); perf.cool = 20; }
     else if (fps > 58 && perf.scale < perf.max && perf.cool <= 0) applyScale(Math.min(perf.max, Math.round((perf.scale + 0.1) * 100) / 100));
   }
   if (perf.show) $('fps').textContent = `${fps.toFixed(0)} FPS · ${Math.round(perf.scale / perf.max * 100)}% resolution`;
 }
 addEventListener('keydown', e => { if (e.code === 'KeyP') { perf.show = !perf.show; $('fps').style.display = perf.show ? 'block' : 'none'; } });
 
-let last = performance.now();
+let last = performance.now(), frameNo = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
@@ -3328,6 +3354,7 @@ function frame(now) {
     updateDebris(dt);
     tracers.update(dt);
     dust.update(dt);
+    updateLOD(dt);
     for (const c of ctxs) { enter(c); updateViewmodel(dt); updateHUD(dt); updateBossBar(dt); if (c.avatar) updateAvatar(c); } enter(ctxs[0]);
     updateListener();
   } else if (!state.started) {
@@ -3339,6 +3366,7 @@ function frame(now) {
   }
   updateAudio(dt);
   grade.uniforms.time.value = state.time; flameMat.color.setHex(0xffa040).multiplyScalar(1.7 + Math.sin(state.time * 9) * 0.25);
+  if (state.started && !state.running && !state.over && !DEBUG && frameNo++ % 6) return; // paused: nothing moves, so rest the graphics card
   if (DEBUG) { renderer.info.autoReset = false; renderer.info.reset(); }
   const showVm = state.started && !state.over;
   if (ctxs.length > 1) renderSplit(showVm);
@@ -3351,5 +3379,5 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-if (DEBUG) window.LL = { state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, spawnBoss, ctxs, enter, withCtx, setupSplit, startGame, AU, Music, flung, wDef, curSlot, machines };
+if (DEBUG) window.LL = { state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, composer, bloom, roomLights, flashlight, vmScene, vmCam, MAT, grade, spawnBoss, ctxs, enter, withCtx, setupSplit, startGame, AU, Music, flung, wDef, curSlot, machines };
 document.body.classList.remove('loading');

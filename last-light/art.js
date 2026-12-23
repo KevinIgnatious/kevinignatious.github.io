@@ -45,10 +45,10 @@ function cells(nx, ny, jitter) {
     let f1 = 9, f2 = 9, k = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const n = ((cy + j + ny) % ny) * nx + (cx + i + nx) % nx, ddx = Math.abs(cx + i + px[n] - x), ddy = Math.abs(cy + j + py[n] - y);
-      const d = Math.pow(ddx * ddx * ddx + ddy * ddy * ddy, 1 / 3); // squarish stones rather than bubbles
+      const d = ddx * ddx * ddx + ddy * ddy * ddy; // squarish stones rather than bubbles
       if (d < f1) { f2 = f1; f1 = d; k = n; } else if (d < f2) f2 = d;
     }
-    out.edge = f2 - f1; out.id = id[k]; return out;
+    out.edge = Math.cbrt(f2) - Math.cbrt(f1); out.id = id[k]; return out;
   };
 }
 
@@ -60,9 +60,11 @@ function bake(size, paint, relief, high, rx = 1, ry = 1) {
   if (!high) size /= 2;
   const n = size * size, hgt = new Float32Array(n), col = new Uint8ClampedArray(n * 4), rough = new Uint8ClampedArray(n * 4), nor = new Uint8ClampedArray(n * 4);
   const o = { r: 0, g: 0, b: 0, h: 0, k: 0.9 };
+  let dull = 1, shiny = 0;
   for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
     paint((x + 0.5) / size, 1 - (y + 0.5) / size, o);
     const j = i * 4; hgt[i] = o.h; col[j] = o.r; col[j + 1] = o.g; col[j + 2] = o.b; col[j + 3] = 255;
+    if (o.k < dull) dull = o.k; if (o.k > shiny) shiny = o.k;
     rough[j] = 255; rough[j + 1] = o.k * 255; rough[j + 2] = 255; rough[j + 3] = 255;
   }
   const k = relief * size / 512, m = size - 1;
@@ -73,12 +75,15 @@ function bake(size, paint, relief, high, rx = 1, ry = 1) {
       nor[j] = (-dx * l * 0.5 + 0.5) * 255; nor[j + 1] = (dy * l * 0.5 + 0.5) * 255; nor[j + 2] = (l * 0.5 + 0.5) * 255; nor[j + 3] = 255;
     } else { const s = clamp(1 + (dx + dy) * 0.25, 0.5, 1.5); col[j] *= s; col[j + 1] *= s; col[j + 2] *= s; }
   }
-  const tex = (data, srgb) => {
-    const c = canvas(size, size); c.getContext('2d').putImageData(new ImageData(data, size, size), 0, 0);
-    const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; return t;
+  const tex = (data, srgb, aniso = 1) => {
+    const t = new THREE.DataTexture(data, size, size); t.flipY = true; t.generateMipmaps = true; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = aniso; return t;
   };
-  return high ? { map: tex(col, true), normalMap: tex(nor), roughnessMap: tex(rough), roughness: 1 } : { map: tex(col, true) };
+  // sharp filtering at grazing angles is costly: spend it on the colour, where it shows
+  if (!high) return { map: tex(col, true, 2) };
+  const out = { map: tex(col, true, 4), normalMap: tex(nor, false, 2) };
+  // an evenly rough surface needs a number, not a texture lookup per pixel
+  return shiny - dull < 0.1 ? { ...out, roughness: (dull + shiny) / 2 } : { ...out, roughnessMap: tex(rough), roughness: 1 };
 }
 const set = (o, r, g, b, h, k) => { o.r = r; o.g = g; o.b = b; o.h = h; o.k = k; };
 
@@ -125,6 +130,8 @@ export function makeSurfaces(high, W, H) {
     const p = v * 9, i = Math.floor(p), e = Math.min(p - i, i + 1 - p), g = grain(u + i * 0.37, v * 2 + i * 0.21), gap = smooth(0.02, 0.07, e), t = (0.45 + g * 0.6) * (0.75 + at(F[3], i * 0.31, 0.5) * 0.5) * (0.25 + gap * 0.75);
     set(o, 92 * t, 68 * t, 47 * t, gap * 0.8 + g * 0.3, 0.88);
   }, 4, high, W, H);
+  // the long grain doesn't wrap, so mirror it instead of showing a cut every metre
+  for (const k of ['wood', 'oak', 'boards']) for (const t of Object.values(S[k])) if (t.isTexture) { t.wrapS = THREE.MirroredRepeatWrapping; if (k !== 'boards') t.wrapT = THREE.MirroredRepeatWrapping; }
   S.earth = bake(512, (u, v, o) => {
     const a = at(F[0], u, v), n = at(F[2], u, v), f = at(F[3], u * 2, v * 2), grass = smooth(0.4, 0.6, a), t = 0.55 + n * 0.5 + f * 0.25;
     set(o, mix(84, 66, grass) * t, mix(68, 74, grass) * t, mix(48, 38, grass) * t, n * 0.6 + f * 0.5, 0.97);
@@ -157,7 +164,9 @@ export function flesh(hex, high) {
 // Figures: parametric tubes pushed into shape, with vertex colours for shading and paint
 // ---------------------------------------------------------------------------
 // f(u, v, p) fills p.x p.y p.z and optionally p.c (brightness) or p.rgb; the seam runs down the back
+let detail = 1; // scales the segment counts, so distant figures can use lighter copies
 function tube(nu, nv, f) {
+  nu = Math.max(5, Math.round(nu * detail)); nv = Math.max(2, Math.round(nv * detail));
   const pos = [], uv = [], col = [], idx = [], p = { x: 0, y: 0, z: 0, c: 1, rgb: null };
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     p.c = 1; p.rgb = null; f(i / nu, j / nv, p);
@@ -233,7 +242,9 @@ const shell = (r, open, rough) => tube(34, 22, (u, v, p) => {
   p.x = dx * 0.135 * r * k; p.y = 0.205 + dy * 0.185 * r * k; p.z = dz * 0.168 * r * k - 0.006; p.c = 0.6 + at(F[3], u * 2, v * 0.2) * 0.5;
 });
 const eyeball = x => tube(16, 12, (u, v, p) => { const a = ang(u), l = (v - 0.5) * Math.PI, dx = Math.sin(a) * Math.cos(l), dy = Math.sin(l), dz = Math.cos(a) * Math.cos(l), r = Math.hypot(dx, dy); p.x = x + dx * 0.0155; p.y = 0.004 + dy * 0.0115; p.z = -0.054 + dz * 0.013; p.c = r < 0.3 && dz > 0 ? 0.05 : r < 0.62 && dz > 0 ? 0.42 : 1 - Math.max(0, dy) * 0.5; });
-export function makeFigure() {
+// q < 1 builds a lighter set of the shared body parts for figures in the distance
+export function makeFigure(q = 1, full = true) {
+  detail = q;
   const g = {
     head: headGeo(0), torso: torsoGeo(true), arm: armGeo(), leg: legGeo(),
     hair: shell(1.1, (x, y, z) => (z > 0.3 && y < 0.55) || y < -0.45, 0.16),
@@ -243,6 +254,8 @@ export function makeFigure() {
     mouth: merge([blob(0, 0.024, -0.075, 0.024, 0.005, 0.01), blob(0, 0.004, -0.08, 0.021, 0.005, 0.01, 0.8)]),
     stump: blob(0, 0, 0, 0.075, 0.045, 0.075),
   };
+  detail = 1;
+  if (!full) return g;
   // The Wanderer: a living man's face, painted with dark brows, a thin moustache and a chin beard
   const tone = (d, t) => [mix(1, d[0], t), mix(1, d[1], t), mix(1, d[2], t)], INK = [0.13, 0.11, 0.1];
   g.wandererHead = headGeo(1, (x, y, f, ax) => {
@@ -315,21 +328,28 @@ export function makeEnvironment(renderer) {
   add(0x3a2c20, 0.5, 0, 0, 0, 20, 8, 20); add(0xffa050, 14, -6, 2.4, -4, 1.4, 1.4, 1.4); add(0xffa050, 10, 5, 2.6, 6, 1.2, 1.2, 1.2); add(0x7f9fd0, 5, 9.5, 1, -3, 0.2, 3, 2.4); add(0x7f9fd0, 4, -2, 1, 9.5, 2.4, 3, 0.2);
   const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, 0.03).texture; p.dispose(); return t;
 }
-export const gradePass = () => new THREE.ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform vec2 px; varying vec2 vUv;
-    float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-    void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      vec3 n = texture2D(tDiffuse, vUv + vec2(px.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.)).rgb + texture2D(tDiffuse, vUv + vec2(0., px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., px.y)).rgb;
-      c = max(vec3(0.), c + (c - n * .25) * .35);
-      float l = dot(c, vec3(.299, .587, .114));
-      c = mix(vec3(l), c, .88);
-      c *= mix(vec3(.94, 1.0, 1.07), vec3(1.05, 1.0, .92), smoothstep(.05, .55, l));
-      c = mix(c, c * c * (3. - 2. * c), .3);
-      vec2 q = vUv - .5; c *= 1. - dot(q, q) * .75;
-      c += (hash(vUv * 900. + fract(time) * 7.) - .5) * .03 * (1. - l * .6);
-      gl_FragColor = vec4(c, 1.);
-    }`,
-});
+// one final pass: tone mapping, sharpening, colour grade, vignette and grain
+export function gradePass(exposure) {
+  const pass = new THREE.ShaderPass(new THREE.RawShaderMaterial({
+    uniforms: { tDiffuse: { value: null }, time: { value: 0 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, toneMappingExposure: { value: exposure } },
+    vertexShader: 'precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `precision highp float; uniform sampler2D tDiffuse; uniform float time; uniform vec2 px; varying vec2 vUv;
+      #include <tonemapping_pars_fragment>
+      #include <colorspace_pars_fragment>
+      vec3 film(vec2 uv){ return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse, uv).rgb), 1.)).rgb; }
+      float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      void main(){
+        vec3 c = film(vUv);
+        vec3 n = film(vUv + vec2(px.x, 0.)) + film(vUv - vec2(px.x, 0.)) + film(vUv + vec2(0., px.y)) + film(vUv - vec2(0., px.y));
+        c = max(vec3(0.), c + (c - n * .25) * .35);
+        float l = dot(c, vec3(.299, .587, .114));
+        c = mix(vec3(l), c, .88);
+        c *= mix(vec3(.94, 1.0, 1.07), vec3(1.05, 1.0, .92), smoothstep(.05, .55, l));
+        c = mix(c, c * c * (3. - 2. * c), .3);
+        vec2 q = vUv - .5; c *= 1. - dot(q, q) * .75;
+        c += (hash(vUv * 900. + fract(time) * 7.) - .5) * .03 * (1. - l * .6);
+        gl_FragColor = vec4(c, 1.);
+      }`,
+  }));
+  pass.needsSwap = false; return pass;
+}
