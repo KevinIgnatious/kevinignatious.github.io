@@ -73,6 +73,46 @@
   #split { margin-top: 4px; font: inherit; font-size: 17px; font-weight: 700; color: #f2d16b; background: rgba(194,20,20,.25); border: 1px solid #c21414; border-radius: 6px; padding: 10px 22px; cursor: pointer; }
   #split:hover { background: rgba(194,20,20,.45); }
   #downed .sub { font-size: 16px; color: #eee; font-weight: 400; margin-top: 6px; }
+  #gfx:hover { background: rgba(255,255,255,.16); }
+  #prompt b.btn { display: inline-block; min-width: 1.3em; color: #f0a0e6; }
+  .padonly { display: none; }
+  body.pad .padonly { display: inline; }
+  body.pad .kbonly { display: none; }
+  #mobile { display: none; color: #f88; margin-top: 14px; }
+  /* ---- manuscript look: vellum, iron-gall ink and red rubrics ---- */
+  :root { --serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; --ink: #2e1d10; --rubric: #8a1f14; --vellum: #e2d2a8; --gold: #c9a24a; }
+  html, body { font-family: var(--serif); color: #efe3c4; }
+  .screen { justify-content: safe center; overflow-y: auto; padding: 18px 0; background: radial-gradient(ellipse at 50% 40%, rgba(20,14,8,.35), rgba(8,5,3,.9)); }
+  .screen > * { flex-shrink: 0; }
+  .screen h1 { font-family: var(--serif); font-size: clamp(44px, 9vh, 80px); font-weight: 700; letter-spacing: .14em; margin-right: -.14em; color: #ecdcb0; text-shadow: 0 2px 0 #4a2410, 0 0 34px rgba(255,150,50,.45); }
+  .screen h1::first-letter { color: #d2452c; }
+  .screen h2 { font-style: italic; color: #d9c79a; letter-spacing: .04em; margin: 2px 0 14px; font-size: 21px; }
+  .screen .go { color: #f3d48a; font-size: 23px; margin: 14px 0 10px; letter-spacing: .05em; animation-duration: 2.6s; }
+  body.loading #menu .go span, body.loading #split { display: none; }
+  body.loading #menu .go::after { content: "Lighting the candles\2026"; }
+  .controls { color: var(--ink); background: radial-gradient(ellipse at 30% 20%, #ecdfba, var(--vellum) 55%, #c5ae7c); border: 1px solid #6b4a24; border-radius: 2px; outline: 2px solid var(--rubric); outline-offset: -8px; padding: 18px 28px; box-shadow: 0 10px 34px rgba(0,0,0,.6), inset 0 0 40px rgba(120,80,30,.35); font-size: 15px; }
+  .controls b { color: #40240f; }
+  .controls h3 { color: var(--rubric); font-size: 16px; letter-spacing: .1em; border-bottom: 1px solid rgba(138,31,20,.4); padding-bottom: 4px; }
+  .tips { color: #cdbb90; font-size: 14.5px; margin-top: 10px; max-width: 700px; }
+  .stats { color: #dccba0; } .stats b { color: #f3d48a; }
+  #split, #gfx { font-family: var(--serif); border-radius: 2px; letter-spacing: .03em; }
+  #split { color: #f6e6bd; background: linear-gradient(#93291b, #6a170e); border: 1px solid var(--gold); box-shadow: 0 3px 12px rgba(0,0,0,.5); }
+  #split:hover { background: linear-gradient(#a83221, #7c1c11); }
+  #gfx, .audio { color: #d9c79a; background: rgba(30,20,10,.7); border: 1px solid #6b4a24; border-radius: 2px; }
+  #gfx:hover { background: rgba(70,46,22,.8); }
+  .audio input { accent-color: var(--gold); }
+  .screen button:focus-visible, .audio input:focus-visible { outline: 2px solid #f3d48a; outline-offset: 2px; }
+  #round { font-family: var(--serif); color: #b8301c; text-shadow: 0 1px 0 #2a0904, 0 0 14px rgba(0,0,0,.8); }
+  #points { font-family: var(--serif); color: #efd08a; font-variant-numeric: lining-nums tabular-nums; }
+  #wname { color: #e9dcb8; font-style: italic; letter-spacing: .02em; }
+  #ammo { font-family: var(--serif); color: #f5ead0; font-variant-numeric: lining-nums tabular-nums; } #ammo small { color: #bcae88; }
+  #nades { color: #c9bb94; }
+  #prompt { color: #f8eed4; text-shadow: 0 0 5px #000, 0 1px 3px #000, 0 0 12px #000; } #prompt b { color: #f0c465; }
+  #announce { font-family: var(--serif); letter-spacing: .08em; font-weight: 700; }
+  #bossname { font-family: var(--serif); color: #e8d6a6; }
+  #bossbar { border-color: var(--gold); border-radius: 0; } #bossfill { background: linear-gradient(90deg, #5c130b, #a62a18); }
+  .perk { border-radius: 50%; border-color: var(--gold); box-shadow: 0 0 0 1px #3a220e, 0 2px 6px rgba(0,0,0,.6); }
+  @media (max-height: 800px) { .controls { font-size: 13px; padding: 13px 24px; gap: 2px 18px; } .tips { font-size: 13px; margin-top: 7px; } #split { padding: 7px 20px; } #gfx { margin-top: 8px; padding: 5px 14px; } .audio { margin-top: 8px; padding: 5px 12px; } }
   /* split screen: player 1 on top, player 2 below, smaller HUD text */
   body.split #hud.p1 { bottom: 50%; }
   body.split #hud.p2 { top: 50%; border-top: 3px solid #000; }
@@ -92,15 +132,9 @@
   body.split #boss { top: 8px; }
   body.split #bossname { font-size: 14px; margin-bottom: 3px; }
   body.split #bossbar { height: 8px; }
-  #gfx:hover { background: rgba(255,255,255,.16); }
-  #prompt b.btn { display: inline-block; min-width: 1.3em; color: #f0a0e6; }
-  .padonly { display: none; }
-  body.pad .padonly { display: inline; }
-  body.pad .kbonly { display: none; }
-  #mobile { display: none; color: #f88; margin-top: 14px; }
 </style>
 </head>
-<body>
+<body class="loading">
 <div id="hud">
   <div id="vignette"></div>
   <div id="flash"></div>
