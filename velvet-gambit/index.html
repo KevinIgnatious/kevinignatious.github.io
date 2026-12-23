@@ -155,6 +155,10 @@
   }
 
   .stage-column{ display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .stage-column.flipped{ flex-direction:column-reverse; }
+  .stage-column.flipped .board-arrows{ transform:rotate(180deg); }
+  .board{ transition:opacity .18s ease, transform .18s ease; }
+  .board.turning{ opacity:0; transform:scale(.96) rotate(6deg); }
   .rail{
     display:flex;
     flex-direction:row;
@@ -641,6 +645,11 @@
     border-color:var(--blood);
     background:linear-gradient(180deg, rgba(178,51,71,.16), rgba(178,51,71,.05));
   }
+  .bot-card.friend{
+    grid-column:1 / -1;
+    border-color:var(--gold-dim);
+    background:linear-gradient(180deg, rgba(201,162,75,.14), rgba(201,162,75,.04));
+  }
   .bot-card.final:hover{ border-color:#d94a60; background:rgba(178,51,71,.2); }
   .bot-card.final .bot-pips{ color:#e97b8b; }
   .bot-card .bot-blurb{ margin-top:6px; font-size:13px; font-style:italic; color:var(--ink-faint); line-height:1.4; }
@@ -693,9 +702,9 @@
   <div class="marquee">
     <h1>Velvet Gambit</h1>
     <div class="tagline">A quiet game, played after hours — the house is patient.</div>
-    <div class="side-tag">You play <strong>White</strong> — your opponent plays Black.</div>
+    <div class="side-tag" id="sideTag">You play <strong>White</strong> — your opponent plays Black.</div>
     <div class="opponent-tag" id="opponentTag" role="button" tabindex="0" title="Change opponent">
-      Facing <strong id="opponentName">Rageem</strong>
+      <span id="opponentLead">Facing</span> <strong id="opponentName">Rageem</strong>
       <span class="pips" id="opponentPips">Level 3 · 1200 Elo</span>
     </div>
   </div>
@@ -741,7 +750,7 @@
       </div>
       <div id="rvBody" hidden>
         <div class="rv-acc">
-          <div class="rv-acc-side"><span class="rv-acc-name">You</span><span class="rv-acc-num" id="rvAccYou">–</span></div>
+          <div class="rv-acc-side"><span class="rv-acc-name" id="rvYouName">You</span><span class="rv-acc-num" id="rvAccYou">–</span></div>
           <div class="rv-acc-mid">accuracy</div>
           <div class="rv-acc-side"><span class="rv-acc-name" id="rvBotName">Opponent</span><span class="rv-acc-num" id="rvAccBot">–</span></div>
         </div>
@@ -756,7 +765,7 @@
         </div>
         <div class="rv-label">Turning points</div>
         <div class="rv-keys" id="rvKeys"></div>
-        <div class="rv-label">How your moves graded</div>
+        <div class="rv-label">How the moves graded</div>
         <table class="rv-grades" id="rvGrades"></table>
         <div class="rv-label">Accuracy by phase</div>
         <div class="rv-phases" id="rvPhases"></div>
@@ -774,7 +783,7 @@
     <button id="bossBtn">🙈 Boss Key</button>
   </div>
 
-  <div class="hint-line">Click a piece, then a highlighted square. Pre-move while your opponent thinks; right-click cancels. Boss walking by? Tap <kbd>Esc</kbd>.</div>
+  <div class="hint-line">Click a piece, then a highlighted square. <span id="premoveHint">Pre-move while your opponent thinks; right-click cancels.</span> Boss walking by? Tap <kbd>Esc</kbd>.</div>
 </div>
 
 <div id="curtains">
@@ -1476,7 +1485,11 @@ function sanForMove(board, move, sideLegalMoves){
       depth:12, timeMs:3000, margin:0,
       blurb:"Thinks as deep as time allows and never plays a careless move. Beat this one and you've beaten the game.",
       capture:["The house always collects.","Taken, without ceremony.","One less piece to mourn."],
-      check:["The house leans in.","A gentle warning."] }
+      check:["The house leans in.","A gentle warning."] },
+    // Not a bot: two people sharing one screen, with the board turned to
+    // face whoever is to move.
+    { id:'friend', name:'Two Players', twoPlayer:true,
+      blurb:"Play a friend on this screen. The board turns to face whoever’s move it is." }
   ];
   var DEFAULT_BOT_ID = 'rageem';
   function findBot(id){
@@ -1490,9 +1503,13 @@ function sanForMove(board, move, sideLegalMoves){
     try{ localStorage.setItem(BOT_STORAGE_KEY, id); } catch(e){}
   }
   function rankLabel(bot){
+    if (bot.twoPlayer) return 'Pass & play';
     return (bot.final ? 'Final boss' : 'Level ' + bot.level) + ' · ' + bot.elo + ' Elo';
   }
-  function fill(text){ return text.replace('{name}', currentBot.name); }
+  function sideName(color){ return color === 'w' ? 'White' : 'Black'; }
+  // After a move it's the other side's turn, so in two-player games the
+  // player on the receiving end is state.turn.
+  function fill(text){ return text.replace('{name}', currentBot.twoPlayer ? sideName(state.turn) : currentBot.name); }
   function pickOne(list){ return list[Math.floor(Math.random()*list.length)]; }
 
   var hadBotPref = !!loadBotPref();
@@ -1540,12 +1557,14 @@ function sanForMove(board, move, sideLegalMoves){
       var fc = document.createElement('div');
       fc.className = 'coord'; fc.textContent = FILES[c];
       fc.style.gridColumn = String(c+2); fc.style.gridRow = '1';
+      fileLabelEls.push(fc);
       boardInnerEl.appendChild(fc);
     }
     for (var r=0;r<8;r++){
       var rc = document.createElement('div');
       rc.className = 'coord'; rc.textContent = String(8-r);
       rc.style.gridColumn = '1'; rc.style.gridRow = String(r+2);
+      rankLabelEls.push(rc);
       boardInnerEl.appendChild(rc);
     }
     var boardEl = document.createElement('div');
@@ -1562,8 +1581,47 @@ function sanForMove(board, move, sideLegalMoves){
     boardInnerEl.appendChild(boardEl);
     boardGridEl = boardEl;
   }
-  var boardGridEl = null;
+  var boardGridEl = null, fileLabelEls = [], rankLabelEls = [];
   buildBoardDom();
+
+  // Which side sits at the bottom of the board. Squares keep their data-r/c,
+  // so only their visual order changes and all click handling is unaffected.
+  var orientation = 'w', flipTimer = null, flipping = false;
+  function setOrientation(color){
+    if (orientation === color) return;
+    orientation = color;
+    var flip = color === 'b';
+    boardGridEl.querySelectorAll('.sq').forEach(function(sq){
+      var idx = +sq.dataset.r * 8 + +sq.dataset.c;
+      sq.style.order = flip ? 63 - idx : idx;
+    });
+    fileLabelEls.forEach(function(el, i){ el.textContent = FILES[flip ? 7 - i : i]; });
+    rankLabelEls.forEach(function(el, i){ el.textContent = String(flip ? i + 1 : 8 - i); });
+    document.querySelector('.stage-column').classList.toggle('flipped', flip);
+  }
+  function cancelFlip(){
+    clearTimeout(flipTimer);
+    flipping = false;
+    boardGridEl.classList.remove('turning');
+  }
+  function faceMover(){
+    cancelFlip();
+    setOrientation(currentBot.twoPlayer ? state.turn : 'w');
+  }
+  // Leave the finished move on show for a beat, then turn the board. Input is
+  // held meanwhile so a tap can't land on a square that is about to move.
+  function turnBoard(){
+    cancelFlip();
+    flipping = true;
+    flipTimer = setTimeout(function(){
+      boardGridEl.classList.add('turning');
+      flipTimer = setTimeout(function(){
+        setOrientation(state.turn);
+        boardGridEl.classList.remove('turning');
+        flipping = false;
+      }, 190);
+    }, 550);
+  }
 
   function squareTargets(fromR, fromC){
     if (status.over) return [];
@@ -1739,7 +1797,9 @@ function sanForMove(board, move, sideLegalMoves){
       endGame();
       return;
     }
-    if (state.turn === 'b'){
+    if (currentBot.twoPlayer){
+      turnBoard();
+    } else if (state.turn === 'b'){
       aiTurn();
     } else if (premove){
       var queued = premove;
@@ -1893,6 +1953,10 @@ function sanForMove(board, move, sideLegalMoves){
     } else if (status.reason === 'insufficient'){
       title = 'Draw';
       sub = 'Not enough material left for anyone to force checkmate.';
+    } else if (currentBot.twoPlayer){
+      title = 'Checkmate';
+      sub = status.result === 'white' ? 'White takes the night. Black, care for a rematch?'
+                                      : 'Black takes the night. White, care for a rematch?';
     } else if (status.result === 'white'){
       title = 'Checkmate';
       sub = currentBot.final ? 'You have beaten The House. Nobody will believe you.'
@@ -1918,14 +1982,15 @@ function sanForMove(board, move, sideLegalMoves){
     lastMove = null;
     endPanelEl.classList.remove('show');
     persist();
+    faceMover();
     render();
     setTimeout(function(){ curtainsEl.classList.add('opened'); }, 250);
   }
 
   function onSquareClick(e){
     if (review && review.open){ onReviewSquareClick(+e.currentTarget.dataset.r, +e.currentTarget.dataset.c); return; }
-    if (status.over) return;
-    if (aiThinking || state.turn !== 'w'){ onPremoveClick(+e.currentTarget.dataset.r, +e.currentTarget.dataset.c); return; }
+    if (status.over || flipping) return;
+    if (!currentBot.twoPlayer && (aiThinking || state.turn !== 'w')){ onPremoveClick(+e.currentTarget.dataset.r, +e.currentTarget.dataset.c); return; }
     var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
     var piece = state.board[r][c];
 
@@ -1941,7 +2006,7 @@ function sanForMove(board, move, sideLegalMoves){
         return;
       }
     }
-    if (piece && colorOf(piece) === 'w'){
+    if (piece && colorOf(piece) === state.turn){
       selected = [r,c];
       render();
     } else {
@@ -1971,13 +2036,18 @@ function sanForMove(board, move, sideLegalMoves){
   function renderOpponentTag(){
     opponentNameEl.textContent = currentBot.name;
     opponentPipsEl.textContent = rankLabel(currentBot);
+    document.getElementById('opponentLead').textContent = currentBot.twoPlayer ? 'Mode' : 'Facing';
+    document.getElementById('sideTag').innerHTML = currentBot.twoPlayer
+      ? '<strong>White</strong> and <strong>Black</strong> share this screen — the board turns each move.'
+      : 'You play <strong>White</strong> — your opponent plays Black.';
+    document.getElementById('premoveHint').hidden = !!currentBot.twoPlayer;
   }
 
   function buildBotGrid(){
     botGridEl.innerHTML = '';
     BOTS.forEach(function(bot){
       var card = document.createElement('button');
-      card.className = 'bot-card' + (bot.id === currentBot.id ? ' current' : '') + (bot.final ? ' final' : '');
+      card.className = 'bot-card' + (bot.id === currentBot.id ? ' current' : '') + (bot.final ? ' final' : '') + (bot.twoPlayer ? ' friend' : '');
       card.type = 'button';
       var label = bot.name + (bot.id === currentBot.id ? ' (current)' : '');
       card.innerHTML =
@@ -2012,8 +2082,8 @@ function sanForMove(board, move, sideLegalMoves){
   document.getElementById('undoBtn').addEventListener('click', function(){
     if (aiThinking) return;
     closeReview(true);
-    if (state.history.length >= 2){ undoMove(state); undoMove(state); }
-    else if (state.history.length === 1){ undoMove(state); }
+    if (!currentBot.twoPlayer && state.history.length >= 2){ undoMove(state); undoMove(state); }
+    else if (state.history.length){ undoMove(state); }
     else return;
     status = gameStatus(state);
     selected = null;
@@ -2021,6 +2091,7 @@ function sanForMove(board, move, sideLegalMoves){
     endPanelEl.classList.remove('show');
     if (!curtainsEl.classList.contains('opened')) curtainsEl.classList.add('opened');
     persist();
+    faceMover();
     render();
   });
   document.getElementById('endNewGameBtn').addEventListener('click', newGame);
@@ -2124,7 +2195,10 @@ function sanForMove(board, move, sideLegalMoves){
     var names = types.map(function(t){ return PIECE_NAME[t]; });
     return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length-1] : names[0];
   }
-  function gameKey(){ return state.history.map(function(h){ return h.san; }).join(' '); }
+  function gameKey(){ return currentBot.id + '|' + state.history.map(function(h){ return h.san; }).join(' '); }
+
+  // In a two-player game both sides are "ours" to coach; against a bot, only White.
+  function isMine(R, color){ return R.bot.twoPlayer || color === 'w'; }
 
   function buildReplay(){
     var s = newState(), positions = [snapState(s)], plies = [];
@@ -2200,6 +2274,7 @@ function sanForMove(board, move, sideLegalMoves){
     }
     review.open = true;
     selected = null;
+    cancelFlip();
     endPanelEl.classList.remove('show');
     curtainsEl.classList.add('opened');
     ledgerEl.hidden = true;
@@ -2216,7 +2291,7 @@ function sanForMove(board, move, sideLegalMoves){
     reviewPanelEl.hidden = true;
     ledgerEl.hidden = false;
     clearArrows();
-    if (!silent) render();
+    if (!silent){ faceMover(); render(); }
   }
 
   function startAnalysis(){
@@ -2286,8 +2361,9 @@ function sanForMove(board, move, sideLegalMoves){
 
   function explain(R, i){
     var p = R.plies[i], inf = R.info[i], res = R.results[i], g = inf.grade;
-    var you = p.color === 'w', name = R.bot.name;
-    var subj = you ? 'You' : name, poss = you ? 'your' : name + '’s';
+    var two = R.bot.twoPlayer, you = isMine(R, p.color), name = R.bot.name;
+    var subj = two ? sideName(p.color) : you ? 'You' : name;
+    var poss = two ? subj + '’s' : you ? 'your' : name + '’s';
     var san = '<strong>' + esc(p.san) + '</strong>';
     var bestSan = res.best ? '<strong>' + esc(sanIn(R.positions[i], res.best)) + '</strong>' : '';
     var refSan = res.refutation ? '<strong>' + esc(sanIn(R.positions[i+1], res.refutation)) + '</strong>' : '';
@@ -2352,12 +2428,14 @@ function sanForMove(board, move, sideLegalMoves){
     var R = review;
     rvProgressEl.hidden = true;
     rvBodyEl.hidden = false;
-    document.getElementById('rvBotName').textContent = R.bot.name;
+    var two = R.bot.twoPlayer, nameW = two ? 'White' : 'You', nameB = two ? 'Black' : R.bot.name;
+    document.getElementById('rvYouName').textContent = nameW;
+    document.getElementById('rvBotName').textContent = nameB;
     document.getElementById('rvAccYou').textContent = R.accYou === null ? '–' : R.accYou.toFixed(1);
     document.getElementById('rvAccBot').textContent = R.accBot === null ? '–' : R.accBot.toFixed(1);
     document.getElementById('rvCoach').innerHTML = coachHtml(R);
 
-    var rows = '<tr><th>Grade</th><th>You</th><th>' + esc(R.bot.name) + '</th></tr>';
+    var rows = '<tr><th>Grade</th><th>' + nameW + '</th><th>' + esc(nameB) + '</th></tr>';
     GRADE_ORDER.forEach(function(g){
       var you = 0, bot = 0;
       R.info.forEach(function(inf, i){ if (inf.grade === g){ if (R.plies[i].color === 'w') you++; else bot++; } });
@@ -2366,12 +2444,12 @@ function sanForMove(board, move, sideLegalMoves){
     document.getElementById('rvGrades').innerHTML = rows;
 
     var phases = '';
-    ['Opening','Middlegame','Endgame'].forEach(function(ph){
-      var a = R.info.filter(function(inf, i){ return R.plies[i].color === 'w' && inf.phase === ph && inf.acc !== null; });
+    (two ? ['w','b'] : ['w']).forEach(function(side){ ['Opening','Middlegame','Endgame'].forEach(function(ph){
+      var a = R.info.filter(function(inf, i){ return R.plies[i].color === side && inf.phase === ph && inf.acc !== null; });
       if (!a.length) return;
       var v = a.reduce(function(s, inf){ return s + inf.acc; }, 0) / a.length;
-      phases += '<div class="rv-phase"><span>' + ph + '</span><span class="track"><span style="width:' + v.toFixed(0) + '%"></span></span><span class="v">' + v.toFixed(0) + '</span></div>';
-    });
+      phases += '<div class="rv-phase"><span>' + (two ? sideName(side)[0] + ' · ' : '') + ph + '</span><span class="track"><span style="width:' + v.toFixed(0) + '%"></span></span><span class="v">' + v.toFixed(0) + '</span></div>';
+    }); });
     document.getElementById('rvPhases').innerHTML = phases || '<div class="rv-empty">Not enough moves yet.</div>';
 
     var keys = keyMoments(R);
@@ -2385,15 +2463,21 @@ function sanForMove(board, move, sideLegalMoves){
   }
 
   function coachHtml(R){
+    if (!R.bot.twoPlayer) return coachSide(R, 'w');
+    return ['w','b'].map(function(side){
+      return '<div><strong>' + sideName(side) + ':</strong> ' + coachSide(R, side) + '</div>';
+    }).join('');
+  }
+  function coachSide(R, side){
     var tally = {}, mine = 0;
     R.plies.forEach(function(p, i){
-      if (p.color !== 'w') return;
+      if (p.color !== side) return;
       mine++;
       var inf = R.info[i];
       if (SERIOUS[inf.grade] && inf.reason) tally[inf.reason] = (tally[inf.reason] || 0) + 1;
     });
     if (!mine) return 'Play a few moves, then review again.';
-    var a = R.accYou;
+    var a = side === 'w' ? R.accYou : R.accBot;
     var head = a === null ? 'Too short to judge.' : a >= 90 ? 'Excellent game.' : a >= 80 ? 'A solid game.' : a >= 65 ? 'A decent game with a few slips.' : 'A tough one, but very fixable.';
     var top = Object.keys(tally).sort(function(x, y){ return tally[y] - tally[x]; })[0];
     var tip = top ? COACH_TIPS[top] : 'No serious mistakes at all.';
@@ -2407,7 +2491,7 @@ function sanForMove(board, move, sideLegalMoves){
     var list = [];
     R.plies.forEach(function(p, i){
       var inf = R.info[i];
-      if (p.color === 'w' && SERIOUS[inf.grade]) list.push({ i:i, loss: inf.loss, mine:true });
+      if (isMine(R, p.color) && SERIOUS[inf.grade]) list.push({ i:i, loss: inf.loss, mine:true });
       else if (p.color === 'b' && inf.missedPunish) list.push({ i:i, loss: inf.loss * 0.8, mine:false });
     });
     list.sort(function(a, b){ return b.loss - a.loss; });
@@ -2430,7 +2514,7 @@ function sanForMove(board, move, sideLegalMoves){
   }
   function nextBad(from){
     var R = review;
-    for (var i=from+1;i<R.plies.length;i++) if (R.plies[i].color === 'w' && BAD[R.info[i].grade]) return i;
+    for (var i=from+1;i<R.plies.length;i++) if (isMine(R, R.plies[i].color) && BAD[R.info[i].grade]) return i;
     return -2;
   }
 
@@ -2493,7 +2577,7 @@ function sanForMove(board, move, sideLegalMoves){
       var T = R.retry, i = T.ply, inf = R.info[i];
       var bestSan = esc(sanIn(R.positions[i], R.results[i].best));
       var top = '<div class="rv-card-top"><span class="rv-card-move">Retry move ' + (Math.floor(i/2) + 1) + '</span>' +
-                '<span class="rv-card-eval">you played ' + esc(R.plies[i].san) + ' ' + GRADES[inf.grade].sym + '</span></div>';
+                '<span class="rv-card-eval">' + (R.bot.twoPlayer ? sideName(R.plies[i].color) : 'you') + ' played ' + esc(R.plies[i].san) + ' ' + GRADES[inf.grade].sym + '</span></div>';
       if (T.showAnswer){
         html = top + '<p>The best move was <strong>' + bestSan + '</strong>. ' + inf.text + '</p>' +
                actions([['back','Back to review','primary'], ['again','Try it yourself']]);
@@ -2512,7 +2596,7 @@ function sanForMove(board, move, sideLegalMoves){
                  actions([['again','Try again','primary'], ['answer','Show answer']]);
         }
       } else {
-        html = top + '<p>Find a better move for White. Pick a piece, then where it should go.</p>' +
+        html = top + '<p>Find a better move for ' + sideName(R.plies[i].color) + '. Pick a piece, then where it should go.</p>' +
                actions([['answer','Show answer'], ['back','Cancel']]);
       }
     } else if (R.ply < 0){
@@ -2527,7 +2611,7 @@ function sanForMove(board, move, sideLegalMoves){
              '<span class="rv-card-grade" style="color:' + G2.color + '">' + G2.label + '</span>' +
              '<span class="rv-card-eval">' + fmtEval(inf2.evalAfter) + '</span></div>' +
              '<p>' + inf2.text + '</p>' +
-             (p.color === 'w' && BAD[inf2.grade] ? actions([['retry','Retry this move','primary']]) : '');
+             (isMine(R, p.color) && BAD[inf2.grade] ? actions([['retry','Retry this move','primary']]) : '');
     }
     rvCardEl.innerHTML = html;
   }
@@ -2622,6 +2706,8 @@ function sanForMove(board, move, sideLegalMoves){
   }
 
   function renderReview(){
+    // face the side retrying a move; otherwise review from White's side
+    setOrientation(review.retry ? review.plies[review.retry.ply].color : 'w');
     var R = review, T = R.retry, pos, move = null, badge = null, arrows = [], hintsFrom = null;
     if (T){
       pos = T.state;
@@ -2749,6 +2835,7 @@ function sanForMove(board, move, sideLegalMoves){
   });
 
   /* ---- boot ---- */
+  faceMover();
   render();
   renderOpponentTag();
   if (!hadBotPref){
@@ -2763,7 +2850,7 @@ function sanForMove(board, move, sideLegalMoves){
     }
     if (status.over){
       setTimeout(endGame, 400);
-    } else if (state.turn === 'b'){
+    } else if (state.turn === 'b' && !currentBot.twoPlayer){
       aiTurn();
     }
   }
