@@ -113,6 +113,21 @@
   #bossbar { border-color: var(--gold); border-radius: 0; } #bossfill { background: linear-gradient(90deg, #5c130b, #a62a18); }
   .perk { border-radius: 50%; border-color: var(--gold); box-shadow: 0 0 0 1px #3a220e, 0 2px 6px rgba(0,0,0,.6); }
   @media (max-height: 800px) { .controls { font-size: 13px; padding: 13px 24px; gap: 2px 18px; } .tips { font-size: 13px; margin-top: 7px; } #split { padding: 7px 20px; } #gfx { margin-top: 8px; padding: 5px 14px; } .audio { margin-top: 8px; padding: 5px 12px; } }
+  #lobby, #hostleft { display: none; } #lobby { cursor: default; }
+  #online, #lobbystart { margin-top: 8px; font: inherit; font-family: var(--serif); font-size: 17px; font-weight: 700; color: #f6e6bd; background: linear-gradient(#93291b, #6a170e); border: 1px solid var(--gold); border-radius: 2px; padding: 10px 22px; cursor: pointer; box-shadow: 0 3px 12px rgba(0,0,0,.5); }
+  #online:hover, #lobbystart:hover { background: linear-gradient(#a83221, #7c1c11); }
+  #lobbystart { margin-top: 18px; font-size: 20px; }
+  #joinrow { margin-top: 8px; color: #d9c79a; font-size: 14.5px; cursor: default; }
+  #joinrow button, #lobbyleave { font: inherit; font-family: var(--serif); color: #d9c79a; background: rgba(30,20,10,.7); border: 1px solid #6b4a24; border-radius: 2px; padding: 5px 14px; cursor: pointer; } #lobbyleave { margin-top: 10px; }
+  #joinrow input { width: 88px; text-transform: uppercase; letter-spacing: .12em; }
+  #joinrow input, #lobbybox input { font: inherit; user-select: text; color: var(--ink); background: #f3e9cc; border: 1px solid #6b4a24; border-radius: 2px; padding: 5px 8px; }
+  .screen input:focus-visible { outline: 2px solid var(--rubric); outline-offset: 1px; }
+  #lobbybox { align-items: center; gap: 9px 18px; min-width: min(520px, 92vw); } #lobbybox h3 { margin-top: 8px; }
+  #lobbylink { flex: 1; min-width: 0; } .linkrow { display: flex; gap: 6px; } #lobbycopy { font: inherit; white-space: nowrap; color: #f6e6bd; background: #7a2015; border: 0; border-radius: 2px; padding: 5px 12px; cursor: pointer; }
+  #lobbycode { font-size: 24px; letter-spacing: .2em; user-select: text; }
+  #lobbylist { grid-column: 1 / -1; list-style: none; margin: 0; padding: 8px 14px; background: #2c1c0f; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; font-weight: 700; } #lobbylist .free { color: #8a7752; font-weight: 400; font-style: italic; }
+  #lobby:not(.host) .hostonly { display: none; } #lobby.failed #lobbystart, #lobby.failed #lobbybox { display: none; }
+  body.loading #online, body.loading #joinrow { display: none; }
   /* split screen: player 1 on top, player 2 below, smaller HUD text */
   body.split #hud.p1 { bottom: 50%; }
   body.split #hud.p2 { top: 50%; border-top: 3px solid #000; }
@@ -193,15 +208,31 @@
   <div class="tips">Rare crate prize: the <b>Vortex Siphon</b>. Hold fire to drag the dead into its chamber, then aim (right click / L2) to fire them back out.</div>
   <div class="go"><span class="kbonly">Click to deploy</span><span class="padonly">Press &#10005; to deploy</span></div>
   <button id="split" type="button">Split Screen: 2 Players <span class="padonly">(&#9651;)</span></button>
+  <button id="online" type="button">Play Online: Create a Lobby</button>
+  <div id="joinrow"><label for="joincode">Got a code?</label> <input id="joincode" maxlength="5" autocomplete="off" spellcheck="false" placeholder="K7QXM"> <button id="joinbtn" type="button">Join</button></div>
   <div class="tips">Split screen: player 1 uses keyboard &amp; mouse (or the first controller), player 2 uses a controller. Hold use next to a downed teammate to revive them.</div>
   <button id="gfx" type="button">Graphics: High</button>
   <div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div>
   <div id="best" class="tips"></div>
   <div id="mobile">This game needs a keyboard and mouse.</div>
 </div>
+<div id="lobby" class="screen">
+  <h1>LOBBY</h1>
+  <h2 id="lobbymsg" role="status"></h2>
+  <div class="controls" id="lobbybox">
+    <label for="lobbyname">Your name</label><input id="lobbyname" maxlength="14" autocomplete="off" spellcheck="false">
+    <span class="hostonly">Invite link</span><span class="hostonly linkrow"><input id="lobbylink" readonly aria-label="Invite link"><button id="lobbycopy" type="button">Copy link</button></span>
+    <span>Lobby code</span><b id="lobbycode"></b>
+    <h3>PLAYERS</h3><ul id="lobbylist"></ul>
+  </div>
+  <button id="lobbystart" type="button" class="hostonly">Start</button>
+  <button id="lobbyleave" type="button">Leave</button>
+  <div class="tips">Up to 4 players. The game runs on the host’s computer, so the player with the best computer and connection should host. If the host leaves, the game ends.</div>
+</div>
 <div id="pause" class="screen"><h1 style="font-size:60px">PAUSED</h1><div class="go"><span class="kbonly">Click to resume</span><span class="padonly">Press &#10005; to resume</span></div><div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div></div>
 <div id="over" class="screen">
   <h1 style="font-size:66px">YOU DIED</h1>
+  <h2 id="hostleft">The host left the game.</h2>
   <h2 id="survived"></h2>
   <div class="stats" id="stats"></div>
   <div class="go"><span class="kbonly">Click to try again</span><span class="padonly">Press &#10005; to try again</span></div>
