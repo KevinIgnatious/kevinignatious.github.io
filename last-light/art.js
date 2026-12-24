@@ -140,6 +140,11 @@ export function makeSurfaces(high, W, H) {
     const a = at(F[0], u, v), f = at(F[3], u * 1.5, v * 1.5), rust = smooth(0.58, 0.85, a + (at(F[2], u, v) - 0.5) * 0.4), t = 0.72 + f * 0.16 + a * 0.2;
     set(o, mix(168 * t, 104 * t, rust), mix(166 * t, 66 * t, rust), mix(162 * t, 40 * t, rust), f * 0.12 + rust * 0.25, mix(0.34 + f * 0.2, 0.9, rust));
   }, 2, high);
+  // oiled gun steel: fine scratches, a little wear, no rust
+  S.gun = bake(256, (u, v, o) => {
+    const a = at(F[0], u, v), f = at(F[3], u, v), scratch = smooth(0.86, 0.95, at(F[2], u * 0.3 + v, v * 3)), t = 0.62 + a * 0.18 + f * 0.1 + scratch * 0.45;
+    set(o, 176 * t, 178 * t, 184 * t, -scratch * 0.3 + f * 0.06, 0.36 + f * 0.16 + a * 0.08);
+  }, 1.5, high);
   return S;
 }
 function gore(u, v, n) { return smooth(0.74, 0.81, at(F[0], u + n, v) + (at(F[3], u * 2, v * 2) - 0.5) * 0.06); }

@@ -85,13 +85,14 @@ const activeZones = new Set();
 // ---------------------------------------------------------------------------
 // Renderer / scenes
 // ---------------------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !HIGH, // High smooths edges in its own buffer
+  powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.autoClear = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.35;
-renderer.shadowMap.enabled = HIGH;
+renderer.shadowMap.enabled = HIGH; renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 
@@ -111,12 +112,12 @@ const vmCam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.01, 10
 // reflections only go to surfaces that visibly reflect (steel, damp flagstones, the weapon in your hands)
 const reflections = HIGH ? ART.makeEnvironment(renderer) : null;
 if (HIGH) { vmScene.environment = reflections; vmScene.environmentIntensity = 1.5; }
-vmScene.add(new THREE.HemisphereLight(0xa8b4cc, 0x5a4028, HIGH ? 0.5 : 1.3));
-const vmSun = new THREE.DirectionalLight(0xffc98a, 2.1); vmSun.position.set(-1, 2, 1); vmScene.add(vmSun);
+vmScene.add(new THREE.HemisphereLight(0xa8b4cc, 0x5a4028, HIGH ? 0.9 : 1.9));
+const vmSun = new THREE.DirectionalLight(0xffd3a0, 2.7); vmSun.position.set(-1, 2, 1); vmScene.add(vmSun);
 
 // post-processing: world, then the weapon on top, then bloom so muzzle flashes, eyes and glowing things bleed light
 const composer = new THREE.EffectComposer(renderer);
-composer.renderTarget2.samples = 4; // everything is drawn into this one; no pass writes to the other
+composer.renderTarget2.samples = 2; // everything is drawn into this one; no pass writes to the other
 const rpMain = new THREE.RenderPass(scene, camera);
 const rpVm = new THREE.RenderPass(vmScene, vmCam); rpVm.clear = false; rpVm.clearDepth = true;
 const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.38, 0.55, 1.5);
@@ -144,6 +145,9 @@ function makeTex(size, fn, rx = 1, ry = 1) {
 }
 // lit materials: physically based on High, plain diffuse on Low
 function lit(o = {}) {
+  const { matte, ...p } = o; o = p;
+  // rough stone, wood and cloth have no visible shine: skip the highlight maths for every light on every pixel
+  if (HIGH && matte) { const { roughness, roughnessMap, metalness, ...rest } = o; return new THREE.MeshLambertMaterial(rest); }
   if (HIGH) return new THREE.MeshStandardMaterial({ roughness: 0.85, ...(o.metalness > 0.3 ? { envMap: reflections, envMapIntensity: 0.55 } : {}), ...o });
   const { roughness, metalness, envMap, normalMap, roughnessMap, normalScale, envMapIntensity, ...rest } = o;
   return new THREE.MeshLambertMaterial(rest);
@@ -155,19 +159,19 @@ const tiled = (m, how) => { m.userData.tile = how; return m; }; // 'grain': foll
 // Materials and helpers
 // ---------------------------------------------------------------------------
 const MAT = {
-  wall: tiled(lit(SURF.wall), 'bay'),
-  stone: tiled(lit(SURF.stone), 'metre'),
+  wall: tiled(lit({ ...SURF.wall, matte: true }), 'bay'),
+  stone: tiled(lit({ ...SURF.stone, matte: true }), 'metre'),
   floor: lit({ ...SURF.floor, envMap: reflections, envMapIntensity: 0.55 }),
-  dirt: lit({ ...SURF.earth, emissive: 0x3a4a68, emissiveMap: SURF.earth.map, emissiveIntensity: 0.5 }),
-  ceiling: lit(SURF.boards),
-  wood: tiled(lit(SURF.wood), 'grain'),
-  oak: tiled(lit(SURF.oak), 'grain'),
+  dirt: lit({ matte: true, ...SURF.earth, emissive: 0x3a4a68, emissiveMap: SURF.earth.map, emissiveIntensity: 0.5 }),
+  ceiling: lit({ ...SURF.boards, matte: true }),
+  wood: tiled(lit({ ...SURF.wood, matte: true }), 'grain'),
+  oak: tiled(lit({ ...SURF.oak, matte: true }), 'grain'),
   darkMetal: lit({ ...SURF.steel, color: 0x55565a, metalness: 0.8 }),
   steel: lit({ ...SURF.steel, color: 0xa8a8ac, metalness: 0.88, vertexColors: true }),
   rust: lit({ ...SURF.steel, color: 0x7a5a42, metalness: 0.6 }),
   tree: lit({ color: 0x141a14, emissive: 0x080d12 }),
   pipe: lit({ color: 0x4a4f55 }),
-  beam: tiled(lit(SURF.oak), 'grain'),
+  beam: tiled(lit({ ...SURF.oak, matte: true }), 'grain'),
   gunMetal: lit({ color: 0x24262a }),
   gunMetal2: lit({ color: 0x3c3f44 }),
   gunWood: lit({ color: 0x6b4325 }),
@@ -175,6 +179,8 @@ const MAT = {
   forgedGlow: new THREE.MeshBasicMaterial({ color: 0xb06cff }),
   rayBody: lit({ color: 0x9aa3a8 }),
   rayGlow: new THREE.MeshBasicMaterial({ color: 0x55ff7a }),
+  brass: lit({ color: 0xd0a048, metalness: 0.85, roughness: 0.3 }),
+  shell: lit({ color: 0xa8261c, roughness: 0.5 }),
   knife: lit({ color: 0xc8ccd2, metalness: 0.95, roughness: 0.22 }),
 };
 const boxGeoCache = new Map();
@@ -284,7 +290,7 @@ const SKIN_TEX = {
 };
 const skinMat = o => { const m = lit(o); m.userData.shared = true; return m; };
 const SKINS = [
-  { metal: skinMat({ ...SURF.steel, color: 0x9a9ea8, metalness: 0.88 }), metal2: skinMat({ ...SURF.steel, color: 0xe0d8c8, metalness: 0.9 }), wood: skinMat({ ...SURF.wood, color: 0xc08a60 }),
+  { metal: skinMat({ ...SURF.gun, color: 0xa0a4ac, metalness: 0.5 }), metal2: skinMat({ ...SURF.gun, color: 0xd8d2c6, metalness: 0.55 }), wood: skinMat({ ...SURF.wood, color: 0xd0a888 }),
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x55ff7a).multiplyScalar(1.4) }), color: 0x55ff7a },
   { metal: skinMat({ metalness: 0.7, roughness: 0.4, map: SKIN_TEX.void, emissive: 0xffffff, emissiveMap: SKIN_TEX.voidGlow, emissiveIntensity: 1.3 }),
     metal2: skinMat({ metalness: 0.7, roughness: 0.4, map: SKIN_TEX.void, color: 0xb0a0d0, emissive: 0xffffff, emissiveMap: SKIN_TEX.voidGlow, emissiveIntensity: 0.8 }),
@@ -303,6 +309,8 @@ function gunModel(key, level = 0) {
   const d = WEAPONS[key], g = new THREE.Group(), sk = SKINS[level || 0];
   const M = sk.metal, M2 = sk.metal2, Wd = sk.wood, G = level ? sk.glow : sk.metal2;
   let tip = -0.4, mag = null, pump = null, orb = null, spin = null;
+  // moving parts for the reload: slide or charging handle, revolver drum, hinged barrels, a loose round
+  let slide = null, rack = null, drum = null, hinge = null, round = null;
   // grip = right hand, fore = left hand, port = where shells eject / get loaded
   let grip = [0, -0.08, 0.03], fore = [0, -0.04, -0.3], port = [0.04, 0.06, -0.05];
   // front post, and a notched rear sight so the post shows through the gap when aiming
@@ -315,15 +323,17 @@ function gunModel(key, level = 0) {
       addBox(g, 0.01, 0.012, 0.07, M2, 0, -0.035, -0.05);
       addBox(g, 0.01, 0.04, 0.01, M2, 0, -0.055, -0.085);
       sights(-0.21, 0.01, 0.072);
+      slide = g.children.filter(c => c.position.y > 0); rack = [-0.01, 0.085, 0.0];
       mag = addBox(g, 0.045, 0.06, 0.055, G, 0, -0.16, 0.025); mag.rotation.x = 0.25;
       tip = -0.24; fore = [-0.045, -0.1, 0.02]; port = [0.035, 0.06, -0.06]; break;
     case 'cannon': {
       addBox(g, 0.07, 0.08, 0.34, M, 0, 0.04, -0.15);
       addBox(g, 0.05, 0.03, 0.3, M2, 0, 0.0, -0.16);
-      const drum = new THREE.Mesh(cyl(0.055, 0.055, 0.1, 10), M2); drum.rotation.x = Math.PI / 2; drum.position.set(0, 0.02, -0.03); g.add(drum);
+      drum = new THREE.Mesh(cyl(0.055, 0.055, 0.1, 10), M2); drum.rotation.x = Math.PI / 2; drum.position.set(0, 0.02, -0.03); g.add(drum);
       addBox(g, 0.06, 0.16, 0.08, Wd, 0, -0.08, 0.04).rotation.x = 0.3;
       addBox(g, 0.02, 0.03, 0.03, M2, 0, 0.09, 0.03).rotation.x = -0.5;
       sights(-0.3, -0.0, 0.09);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, c = new THREE.Mesh(cyl(0.012, 0.012, 0.104, 8), MAT.brass); c.position.set(Math.cos(a) * 0.034, 0, Math.sin(a) * 0.034); drum.add(c); }
       tip = -0.33; fore = [-0.05, -0.11, 0.05]; port = [0.05, 0.02, -0.03]; break;
     }
     case 'smg':
@@ -336,6 +346,7 @@ function gunModel(key, level = 0) {
       addBox(g, 0.04, 0.09, 0.04, Wd, 0, -0.07, -0.26);
       addBox(g, 0.04, 0.06, 0.18, M2, 0, 0.0, 0.14);
       sights(-0.28, 0.04, 0.1);
+      slide = [addBox(g, 0.05, 0.016, 0.022, M2, -0.05, 0.052, -0.12)]; rack = [-0.08, 0.052, -0.12];
       tip = -0.47; fore = [0, -0.03, -0.26]; break;
     case 'rifle': case 'sniper': case 'lmg': {
       const L = d.cls === 'lmg' ? 0.5 : 0.46, wide = d.cls === 'lmg' ? 0.1 : 0.07;
@@ -349,6 +360,7 @@ function gunModel(key, level = 0) {
       addBox(g, 0.05, 0.13, 0.06, M2, 0, -0.09, 0.03).rotation.x = 0.2;
       addBox(g, 0.07, 0.07, 0.2, Wd, 0, -0.02, -0.32);
       addBox(g, 0.012, 0.012, 0.04, M2, 0.04, 0.04, 0.02);
+      if (d.cls !== 'sniper') { slide = [addBox(g, 0.05, 0.016, 0.024, M2, -wide / 2 - 0.015, 0.045, -0.06)]; rack = [-wide / 2 - 0.045, 0.045, -0.06]; }
       if (d.cls === 'lmg') {
         mag = addBox(g, 0.13, 0.12, 0.12, G, 0.04, -0.09, -0.1);
         for (let i = 0; i < 5; i++) addBox(g, 0.012, 0.03, 0.012, MAT.knife, -0.04 - i * 0.012, -0.02 - i * 0.015, -0.1);
@@ -360,7 +372,7 @@ function gunModel(key, level = 0) {
         for (const z of [-0.22, 0.06]) { const lens = new THREE.Mesh(cyl(0.03, 0.03, 0.005, 10), shared('lensMat', () => new THREE.MeshBasicMaterial({ color: 0x3a5a7a }))); lens.rotation.x = Math.PI / 2; lens.position.set(0, 0.12, z); g.add(lens); }
         for (const z of [-0.15, 0.0]) addBox(g, 0.02, 0.04, 0.02, M, 0, 0.09, z);
         const bolt = new THREE.Mesh(cyl(0.008, 0.008, 0.07, 6), M2); bolt.rotation.z = Math.PI / 2; bolt.position.set(0.05, 0.04, 0.04); g.add(bolt);
-        addBox(g, 0.02, 0.02, 0.02, G, 0.09, 0.04, 0.04);
+        slide = [bolt, addBox(g, 0.02, 0.02, 0.02, G, 0.09, 0.04, 0.04)]; rack = [0.09, 0.06, 0.05];
         mag = addBox(g, 0.045, 0.05, 0.05, G, 0, -0.06, -0.12);
       }
       tip = -0.7; fore = [0, -0.06, -0.33]; break;
@@ -377,9 +389,9 @@ function gunModel(key, level = 0) {
       addBox(g, 0.064, 0.12, 0.03, M2, 0, -0.03, 0.385);
       tip = -0.67; fore = [0, -0.05, -0.34]; port = [0.04, 0.03, -0.03]; break;
     case 'boom':
-      addBox(g, 0.045, 0.045, 0.58, M2, -0.025, 0.04, -0.33);
-      addBox(g, 0.045, 0.045, 0.58, M2, 0.025, 0.04, -0.33);
-      addBox(g, 0.1, 0.07, 0.24, Wd, 0, -0.01, -0.2);
+      hinge = new THREE.Group(); hinge.position.set(0, 0, -0.05); g.add(hinge); // the barrels break open on this
+      for (const x of [-0.025, 0.025]) { addBox(hinge, 0.045, 0.045, 0.58, M2, x, 0.04, -0.28); const c = new THREE.Mesh(cyl(0.015, 0.015, 0.012, 10), MAT.brass); c.rotation.x = Math.PI / 2; c.position.set(x, 0.04, 0.012); hinge.add(c); }
+      addBox(hinge, 0.1, 0.07, 0.24, Wd, 0, -0.01, -0.15);
       addBox(g, 0.08, 0.1, 0.12, M, 0, 0.01, 0.02);
       for (const x of [-0.025, 0.025]) addBox(g, 0.015, 0.035, 0.02, G, x, 0.075, 0.04).rotation.x = -0.4;
       addBox(g, 0.09, 0.02, 0.03, G, 0, 0.0, -0.05);
@@ -423,6 +435,18 @@ function gunModel(key, level = 0) {
   g.userData.grip = new THREE.Vector3(...grip);
   g.userData.fore = new THREE.Vector3(...fore);
   g.userData.port = new THREE.Vector3(...port);
+  if (['shotgun', 'boom', 'cannon'].includes(d.cls)) {
+    round = new THREE.Group(); round.visible = false; g.add(round);
+    const n = d.cls === 'shotgun' ? 1 : d.cls === 'boom' ? 2 : 6, r = d.cls === 'cannon' ? 0.012 : 0.016;
+    for (let i = 0; i < n; i++) {
+      const c = new THREE.Mesh(cyl(r, r, 0.06, 10), d.cls === 'cannon' ? MAT.brass : MAT.shell), a = i / n * Math.PI * 2; c.rotation.x = Math.PI / 2;
+      if (n === 6) c.position.set(Math.cos(a) * 0.034, Math.sin(a) * 0.034, 0); else c.position.x = (i - (n - 1) / 2) * 0.05;
+      const cap = new THREE.Mesh(cyl(r * 1.12, r * 1.12, 0.014, 10), MAT.brass); cap.rotation.x = Math.PI / 2; cap.position.copy(c.position); cap.position.z = 0.03; round.add(c, cap);
+    }
+  }
+  for (const o of slide || []) o.userData.z0 = o.position.z;
+  if (drum) drum.userData.base = drum.position.clone();
+  Object.assign(g.userData, { slide, rack: rack && new THREE.Vector3(...rack), drum, hinge, round, cls: d.cls });
   g.userData.mag = mag; g.userData.pump = pump; g.userData.orb = orb; g.userData.spin = spin;
   if (mag) mag.userData.base = mag.position.clone();
   if (pump) pump.userData.base = pump.position.clone();
@@ -534,7 +558,13 @@ const SFX = {
     }
   },
   empty() { sTone({ type: 'square', f0: 1800, dur: 0.015, peak: 0.12 }); },
-  reload(t) { sNoise({ dur: 0.05, type: 'highpass', freq: 2500, peak: 0.3, delay: t * 0.15 }); sNoise({ dur: 0.06, type: 'highpass', freq: 1800, peak: 0.35, delay: t * 0.75 }); },
+  // each click lands on the matching moment of the animation; T is the reload's length
+  reload(T, cls) {
+    const click = (at, f, peak = 0.35, dur = 0.05) => { sNoise({ dur, type: 'bandpass', freq: f, q: 1.4, peak, delay: T * at }); sTone({ type: 'square', f0: f * 0.5, f1: f * 0.3, dur: 0.02, peak: peak * 0.12, delay: T * at }); };
+    if (cls === 'shotgun') { for (let i = 0; i < 4; i++) { click(0.12 + 0.17 * i + 0.11, 1500, 0.28); click(0.12 + 0.17 * i + 0.14, 2600, 0.4); } click(0.87, 1100, 0.6, 0.09); click(0.93, 1700, 0.65, 0.08); return; }
+    if (cls === 'boom' || cls === 'cannon') { click(0.14, 1300, 0.5); for (let i = 0; i < 4; i++) sTone({ type: 'triangle', f0: 3200 + rnd() * 900, dur: 0.09, peak: 0.06, delay: T * 0.4 + i * 0.05 }); click(0.61, 2200, 0.45); click(0.775, 1200, 0.75, 0.08); return; }
+    click(0.2, 2400, 0.35); sNoise({ dur: 0.16, type: 'highpass', freq: 1500, peak: 0.1, delay: T * 0.23, attack: 0.05 }); click(0.62, 1900, 0.25); click(0.68, 1200, 0.65, 0.07); click(0.82, 1700, 0.45, 0.09); click(0.88, 2300, 0.6);
+  },
   hit() { sTone({ type: 'triangle', f0: 2300, dur: 0.03, peak: 0.12 }); },
   groan(pos, runner) {
     if (!AU.ctx) return;
@@ -774,7 +804,7 @@ const level = new THREE.Group(); scene.add(level);
   const cells = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[y][x] === '#') cells.push([x, y]);
   const m4 = new THREE.Matrix4(), bay = new THREE.BoxGeometry(CELL, WALL_H, CELL);
-  [MAT.wall, lit(SURF.wall2)].forEach((mat, k) => { // mostly sound limewash, with a damaged bay here and there
+  [MAT.wall, lit({ ...SURF.wall2, matte: true })].forEach((mat, k) => { // mostly sound limewash, with a damaged bay here and there
     const mine = cells.filter(([x, y]) => ((x * 7 + y * 11) % 5 === 0) === (k === 0)), im = new THREE.InstancedMesh(bay, mat, mine.length);
     mine.forEach(([x, y], i) => { m4.makeTranslation(toW(x), WALL_H / 2, toW(y)); im.setMatrixAt(i, m4); });
     im.receiveShadow = true; im.castShadow = HIGH; level.add(im);
@@ -945,10 +975,9 @@ const waxMat = lit({ color: 0xd8c9a0, emissive: 0x5a3a14, emissiveIntensity: 0.6
 const emberTex = (() => { const c = makeCanvas(128, 128), g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,190,110,0.9)'); r.addColorStop(0.25, 'rgba(255,140,60,0.35)'); r.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const staticMesh = (geo, mat, x, y, z, parent = level) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.userData.static = true; parent.add(m); return m; };
 const roomLights = ROOM_LIGHTS.map(([cx, cy], i) => {
-  const l = new THREE.PointLight(0xff9448, 17, 26, 1.1);
+  const l = { position: new THREE.Vector3(), color: new THREE.Color(0xff9448), intensity: 17, fade: 0, slot: null };
   l.position.set(cx * CELL, WALL_H - 0.75, cy * CELL);
   l.userData = { base: 17, flicker: true };
-  scene.add(l);
   const { x, z } = l.position, y = WALL_H - 0.62;
   staticMesh(torus(0.55, 0.022, 6, 28), MAT.darkMetal, x, y, z).rotation.x = Math.PI / 2;
   staticMesh(cyl(0.02, 0.02, 0.5, 6), MAT.darkMetal, x, WALL_H - 0.3, z);
@@ -963,6 +992,22 @@ const roomLights = ROOM_LIGHTS.map(([cx, cy], i) => {
   halo.scale.set(2.6, 1.7, 1); halo.position.set(x, y + 0.15, z); scene.add(halo); l.userData.halo = halo;
   return l;
 });
+// only the nearest fires cast real light; they fade over as you walk so nothing pops
+const fires = Array.from({ length: HIGH ? 4 : 3 }, () => { const f = new THREE.PointLight(0xff9448, 0, 26, 1.1); f.userData.room = null; scene.add(f); return f; });
+function updateFires(dt) {
+  const near = l => Math.min(...ctxs.map(c => Math.hypot(l.position.x - c.player.pos.x, l.position.z - c.player.pos.z)));
+  const want = new Set([...roomLights].sort((a, b) => near(a) - near(b)).slice(0, fires.length));
+  for (const f of fires) {
+    const r = f.userData.room;
+    if (r && !want.has(r) && r.fade <= 0) { r.slot = null; f.userData.room = null; }
+  }
+  for (const l of want) if (!l.slot) { const f = fires.find(f => !f.userData.room); if (f) { f.userData.room = l; l.slot = f; } }
+  for (const f of fires) {
+    const r = f.userData.room; if (!r) { f.intensity = 0; continue; }
+    r.fade = Math.max(0, Math.min(1, r.fade + (want.has(r) ? dt : -dt) * (state.time < 0.5 ? 100 : 1.6)));
+    f.position.copy(r.position); f.color.copy(r.color); f.intensity = r.intensity * r.fade;
+  }
+}
 const hemi = new THREE.HemisphereLight(0x9a9ca8, 0x6a5038, 1.6); scene.add(hemi);
 // the lantern on your belt
 const flashlight = new THREE.SpotLight(0xffdcae, 15, 34, 0.66, 1, 0.75);
@@ -1507,11 +1552,11 @@ function updateLOD(dt) {
     const far = z.far ? d > 10 : d > 11.5; // a little slack so they don't flip back and forth
     if (far === !!z.far) continue;
     z.far = far; const map = far ? farGeo : nearGeo;
-    z.root.traverse(o => { const g = o.isMesh && map.get(o.geometry); if (g) o.geometry = g; });
+    z.root.traverse(o => { if (!o.isMesh) return; const g = map.get(o.geometry); if (g) o.geometry = g; if (o.material === ZMAT.mouth && z.kind !== 'wanderer') o.visible = !far; });
     for (const p of z.parts) if (p !== z.armL && p !== z.armR) p.castShadow = HIGH && !far;
   }
 }
-const cloth = (hex, blood = 0.8, o = {}) => lit({ ...ART.cloth(hex, blood, HIGH), vertexColors: true, ...o });
+const cloth = (hex, blood = 0.8, o = {}) => lit({ matte: true, ...ART.cloth(hex, blood, HIGH), vertexColors: true, ...o });
 const flesh = hex => lit({ ...ART.flesh(hex, HIGH), vertexColors: true });
 const ZMAT = {
   skin: ['#8c8470', '#7c7462', '#94806c'].map(flesh),
@@ -1521,7 +1566,7 @@ const ZMAT = {
   eye: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe6d2a8).multiplyScalar(0.6), vertexColors: true }),
   eyeRed: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4a20).multiplyScalar(1.7) }),
   mouth: lit({ color: 0xb0a070, vertexColors: true }),
-  hair: lit({ color: 0x6a4e34, vertexColors: true }),
+  hair: lit({ matte: true, color: 0x6a4e34, vertexColors: true }),
   gore: lit({ color: 0x5a0a08, roughness: 0.4, vertexColors: true }),
 };
 const pick = a => a[(rnd() * a.length) | 0];
@@ -2382,7 +2427,7 @@ function startReload() {
   const d = wDef(s);
   if (player.reloadT > 0 || s.mag >= d.mag || s.reserve <= 0 || player.swapT > 0 || player.drink || player.meleeT > 0) return;
   player.reloadDur = player.reloadT = d.reload * (player.perks.has('quickhand') ? 0.5 : 1);
-  SFX.reload(player.reloadDur);
+  SFX.reload(player.reloadDur, d.cls);
 }
 function melee() {
   if (player.meleeT > 0 || player.downed || player.drink) return;
@@ -2800,6 +2845,8 @@ function updatePlayer(dt) {
     if (dk >= 1) finishDrink();
   }
   if (P.reloadT > 0) {
+    const was = 1 - P.reloadT / P.reloadDur, cls = d && d.cls;
+    if (was < 0.25 && 1 - (P.reloadT - dt) / P.reloadDur >= 0.25) { if (cls === 'boom') { shells.eject(true); shells.eject(true); } else if (cls === 'cannon') for (let i = 0; i < 5; i++) shells.eject(false); }
     P.reloadT -= dt;
     if (P.reloadT <= 0 && s) { const need = d.mag - s.mag, take = Math.min(need, s.reserve); s.mag += take; s.reserve -= take; }
   }
@@ -2879,6 +2926,73 @@ const DRINK_FRAMES = [
   [0.88, [0.45, -0.48, -0.26], [2.6, 0.3, -1.4]],
   [1.00, [0.60, -0.80, -0.26], [3.0, 0.3, -2.0]],
 ];
+// ---- reloads: the gun comes up and rolls over so you can watch the hands work ----
+const seg = (t, a, b) => ease(Math.max(0, Math.min(1, (t - a) / (b - a))));
+// path = [[t, x, y, z], ...]
+function track(out, path, t) {
+  let i = 0; while (i < path.length - 2 && t > path[i + 1][0]) i++;
+  const a = path[i], b = path[i + 1], k = seg(t, a[0], b[0]);
+  return out.set(lerpN(a[1], b[1], k), lerpN(a[2], b[2], k), lerpN(a[3], b[3], k));
+}
+const bump = (t, at, w) => { const d = (t - at) / w; return d < 0 || d > 1 ? 0 : Math.sin(d * Math.PI) * (1 - d); }; // a sharp knock that settles
+const MAG_PATH = [[0, 0, 0, 0], [0.2, 0, 0, 0], [0.29, 0, -0.15, 0.03], [0.4, -0.16, -0.62, 0.2], [0.47, -0.16, -0.62, 0.2], [0.6, 0, -0.17, 0.035], [0.64, 0, -0.13, 0.03], [0.69, 0, 0, 0], [1, 0, 0, 0]];
+const _h = new THREE.Vector3(), _o = new THREE.Vector3(), _rp = {};
+function resetReloadParts(mdl) {
+  const u = mdl.userData;
+  if (u.mag) { u.mag.visible = true; u.mag.position.copy(u.mag.userData.base); }
+  for (const o of u.slide || []) o.position.z = o.userData.z0;
+  if (u.drum) { u.drum.position.copy(u.drum.userData.base); u.drum.rotation.set(Math.PI / 2, 0, 0); u.drum.children.forEach(c => { c.visible = true; }); }
+  if (u.hinge) u.hinge.rotation.x = 0;
+  if (u.round) u.round.visible = false;
+}
+// moves the gun's parts, puts the left hand's place in `hand`, and returns where the gun itself should be
+function reloadPose(mdl, t, hand) {
+  const u = mdl.userData, r = _rp, small = u.cls === 'pistol' || u.cls === 'cannon', rest = _o.copy(u.fore).clone();
+  r.k = seg(t, 0, 0.13) * (1 - seg(t, 0.89, 1)); r.kick = 0; r.pump = 0;
+  if (small) { r.x = 0.09; r.y = -0.085; r.z = -0.4; } else { r.x = 0.13; r.y = -0.12; r.z = -0.5; }
+  r.rx = 0.42; r.ry = 0.42; r.rz = -0.62;
+  if (u.mag) {
+    const m = track(_h, MAG_PATH, t).clone(), grip = new THREE.Vector3(-0.01, -0.075, 0.02);
+    u.mag.position.copy(u.mag.userData.base).add(m); u.mag.visible = !(t > 0.4 && t < 0.47); // a fresh one comes up from the belt
+    r.kick = bump(t, 0.68, 0.12) + bump(t, 0.2, 0.08) * 0.4;
+    const atMag = u.mag.userData.base.clone().add(m).add(grip);
+    hand.copy(rest).lerp(atMag, seg(t, 0.06, 0.18));
+    // then work the slide or charging handle
+    if (u.slide) {
+      const back = seg(t, 0.8, 0.86) * (1 - seg(t, 0.875, 0.895)) * 0.065;
+      for (const o of u.slide) o.position.z = o.userData.z0 + back;
+      hand.lerp(_h.copy(u.rack).add(_o.set(-0.015, 0.0, back + 0.01)), seg(t, 0.71, 0.79)); r.kick += bump(t, 0.875, 0.09) * 0.7;
+      r.rx = lerpN(r.rx, 0.16, seg(t, 0.71, 0.8)); r.rz = lerpN(r.rz, u.cls === 'pistol' || u.cls === 'sniper' ? 0.05 : -0.3, seg(t, 0.71, 0.8));
+      hand.lerp(rest, seg(t, 0.9, 0.99));
+    } else hand.lerp(rest, seg(t, 0.76, 0.95));
+  } else if (u.cls === 'shotgun') { // four shells thumbed in from below, then a pump
+    const c = Math.max(0, Math.min(3.999, (t - 0.12) / 0.17)), n = c % 1, port = new THREE.Vector3(0, -0.055, -0.09);
+    r.rx = 0.5; r.rz = -0.85; r.y = -0.09;
+    const live = t > 0.12 && t < 0.8, away = 1 - seg(n, 0.08, 0.55), push = seg(n, 0.62, 0.85);
+    u.round.visible = live && n > 0.08 && n < 0.86;
+    u.round.position.copy(port).add(_h.set(-0.1 * away, -0.42 * away - 0.02 * (1 - push), 0.16 * away + 0.05 - push * 0.07));
+    hand.copy(rest).lerp(_h.copy(u.round.position).add(_o.set(-0.015, -0.045, 0.05)), seg(t, 0.05, 0.13) * (1 - seg(t, 0.8, 0.85)));
+    r.kick = live ? bump(n, 0.8, 0.2) * 0.35 : 0; r.pump = seg(t, 0.86, 0.9) * (1 - seg(t, 0.92, 0.96));
+    r.kick += bump(t, 0.95, 0.05) * 0.5; r.rx = lerpN(r.rx, 0.2, seg(t, 0.8, 0.87)); r.rz = lerpN(r.rz, -0.2, seg(t, 0.8, 0.87));
+  } else { // break-open barrels or a swing-out drum
+    const open = seg(t, 0.12, 0.24) * (1 - seg(t, 0.72, 0.78)), away = 1 - seg(t, 0.36, 0.56), push = seg(t, 0.57, 0.65), spent = t > 0.26 && t < 0.64, at = new THREE.Vector3();
+    if (u.hinge) {
+      u.hinge.rotation.x = -open * 0.62; at.set(0, 0.075, 0.02); r.rx = 0.3; r.rz = -0.25; r.ry = 0.5; r.y = -0.13; r.x = 0.1;
+      u.round.rotation.x = -0.62; u.round.position.copy(at).add(_h.set(-0.12 * away, -0.4 * away + 0.04 * (1 - push), 0.18 * away + 0.075 * (1 - push)));
+      u.hinge.children.forEach(c => { if (c.material === MAT.brass) c.visible = !spent; });
+    } else {
+      u.drum.position.copy(u.drum.userData.base).add(_h.set(-open * 0.1, -open * 0.012, 0)); u.drum.rotation.y = seg(t, 0.74, 0.92) * Math.PI * 4; at.set(-0.1, 0.008, 0.03);
+      r.rx = 0.55; r.rz = -0.1; r.ry = 0.35;
+      u.round.position.copy(at).add(_h.set(-0.1 * away, -0.4 * away, 0.14 * away + 0.09 * (1 - push)));
+      u.drum.children.forEach(c => { c.visible = !spent; });
+    }
+    u.round.visible = t > 0.36 && t < 0.645;
+    hand.copy(rest).lerp(_h.copy(u.round.position).add(_o.set(-0.02, -0.05, 0.05)), seg(t, 0.24, 0.35) * (1 - seg(t, 0.66, 0.74)));
+    r.kick = bump(t, 0.24, 0.1) * 0.5 + bump(t, 0.775, 0.12);
+  }
+  hand.multiplyScalar(VM_SCALE);
+  return r;
+}
 function updateViewmodel(dt) {
   const P = player, s = curSlot(), d = s && wDef(s), mdl = vmModel;
   const sp = Math.hypot(P.vel.x, P.vel.z);
@@ -2904,40 +3018,20 @@ function updateViewmodel(dt) {
   // left hand follows the foregrip unless a reload moves it
   if (mdl) _lt.copy(mdl.userData.fore).multiplyScalar(VM_SCALE);
   if (P.reloadT > 0 && mdl) {
-    const t = 1 - P.reloadT / P.reloadDur, k = Math.sin(t * Math.PI);
-    target.y -= 0.08 * k; rx += 0.3 * k; rz += 0.5 * k; ry -= 0.12 * k;
-    const mag = mdl.userData.mag;
-    if (mag) {
-      const base = mag.userData.base;
-      let drop = 0;
-      if (t < 0.3) drop = (t / 0.3) ** 2 * 0.5; else if (t < 0.55) drop = 0.5; else if (t < 0.82) drop = (1 - (t - 0.55) / 0.27) * 0.4;
-      mag.visible = !(t >= 0.3 && t < 0.55);
-      mag.position.set(base.x, base.y - drop, base.z + drop * 0.25);
-      const atMag = _tmp.copy(mag.position).multiplyScalar(VM_SCALE).add(new THREE.Vector3(0, -0.04, 0.02));
-      if (t < 0.14) _lt.lerp(atMag, ease(t / 0.14));
-      else if (t < 0.3) _lt.copy(atMag);
-      else if (t < 0.55) _lt.copy(atMag).add(new THREE.Vector3(-0.08, -0.3, 0.12));
-      else if (t < 0.86) _lt.copy(atMag);
-      else _lt.copy(atMag).lerp(_tmp.copy(mdl.userData.fore).multiplyScalar(VM_SCALE), ease((t - 0.86) / 0.14));
-      if (t > 0.8 && t < 0.86) rx -= 0.1; // slap it home
-    } else {
-      // loaded round by round at the port
-      const port = _tmp.copy(mdl.userData.port).multiplyScalar(VM_SCALE);
-      const edge = Math.min(1, Math.min(t, 1 - t) / 0.12);
-      const cyc = (t * 5) % 1;
-      const atPort = port.clone().add(new THREE.Vector3(-0.03, -0.07 + Math.sin(cyc * Math.PI) * 0.05, 0.03));
-      _lt.lerp(atPort, ease(edge));
-    }
-  } else if (mdl && mdl.userData.mag) { mdl.userData.mag.visible = true; mdl.userData.mag.position.copy(mdl.userData.mag.userData.base); }
+    const r = reloadPose(mdl, 1 - P.reloadT / P.reloadDur, _lt);
+    target.lerp(_tmp.set(r.x, r.y, r.z), r.k);
+    rx = rx * (1 - r.k) + r.rx * r.k + r.kick * 0.12; ry = ry * (1 - r.k) + r.ry * r.k; rz = rz * (1 - r.k) + r.rz * r.k;
+    target.y += r.kick * 0.022; P.rlPump = r.pump;
+  } else { P.rlPump = 0; if (mdl) resetReloadParts(mdl); }
   // shotgun pump after every shot
   if (mdl && mdl.userData.pump) {
     const pump = mdl.userData.pump, prog = P.fireT > 0 ? 1 - P.fireT / P.lastFireDur : 1;
-    const back = P.fireT > 0 && prog > 0.15 ? Math.sin(Math.min(1, (prog - 0.15) / 0.75) * Math.PI) : 0;
+    const back = P.reloadT > 0 ? P.rlPump : P.fireT > 0 && prog > 0.15 ? Math.sin(Math.min(1, (prog - 0.15) / 0.75) * Math.PI) : 0;
     pump.position.z = pump.userData.base.z + back * 0.14;
     _lt.z += back * 0.14 * VM_SCALE;
-    if (!P.pumpEjected && prog > 0.5) { P.pumpEjected = true; shells.eject(true); }
+    if (!P.pumpEjected && prog > 0.5 && P.reloadT <= 0) { P.pumpEjected = true; shells.eject(true); }
   }
-  if (mdl) armL.position.lerp(_lt, Math.min(1, dt * 25));
+  if (mdl) armL.position.lerp(_lt, Math.min(1, dt * 40));
   if (P.swapT > 0) { target.y -= P.swapT * 0.8; rx -= P.swapT * 1.4; }
   target.z += P.recoil * 0.07; rx += P.recoil * 0.14 * (1 - P.ads * 0.75); target.y -= P.recoil * 0.01 * P.ads;
   if (mdl && mdl.userData.orb) {
@@ -2988,6 +3082,7 @@ function updateWorld(dt) {
     const t = state.time * 7 + l.position.x; // fire breathes, it doesn't blink
     l.intensity = b * (0.9 + Math.sin(t) * 0.05 + Math.sin(t * 2.7) * 0.04 + Math.sin(t * 6.1) * 0.025);
   }
+  updateFires(dt);
   boomLight.intensity = Math.max(0, boomLight.intensity - dt * 80);
   // doors sink away
   for (const d of doors) if (d.open && d.mesh.parent) {
@@ -3142,7 +3237,7 @@ const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040 });
   // barrels, sacks and crates in the quiet corners
   const barrel = new THREE.LatheGeometry([[0, 0], [0.24, 0], [0.29, 0.2], [0.31, 0.42], [0.29, 0.64], [0.24, 0.84], [0.22, 0.84], [0.22, 0.8], [0, 0.8]].map(([a, b]) => new THREE.Vector2(a, b)), 18);
   const sack = new THREE.SphereGeometry(0.3, 14, 10); { const a = sack.attributes.position; for (let i = 0; i < a.count; i++) { const y = a.getY(i); a.setY(i, y * (y > 0 ? 1.25 : 0.8)); if (y > 0.2) { a.setX(i, a.getX(i) * 0.6); a.setZ(i, a.getZ(i) * 0.6); } } sack.computeVertexNormals(); }
-  const linen = lit(ART.cloth('#a48f68', 0, HIGH)), stave = lit(SURF.wood);
+  const linen = lit({ matte: true, ...ART.cloth('#a48f68', 0, HIGH) }), stave = lit({ ...SURF.wood, matte: true });
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (!isFloor(x, y)) continue;
     for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
@@ -3310,24 +3405,39 @@ player.weapons[0].reserve = 32;
 camera.position.set(player.pos.x, EYE, player.pos.z);
 camera.rotation.set(0, player.yaw, 0);
 
-// adaptive resolution: if the frame rate sags, render fewer pixels; raise it again when there's headroom
-const perf = { t: 0, n: 0, scale: renderer.getPixelRatio(), max: renderer.getPixelRatio(), cool: 0, show: false };
+// adaptive quality: aim for 60 frames a second. Resolution goes first, then shadows and glow; what worked is remembered
+const perf = { t: 0, n: 0, scale: 1, max: renderer.getPixelRatio(), cap: 9, cool: 0, lite: false, show: false, warm: 2, raised: null };
+const GPU = (() => { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch (e) { return ''; } })();
+const SOFTWARE = /swiftshader|llvmpipe|basic render|software/i.test(GPU);
 function applyScale(sc) {
   perf.scale = sc;
-  composer.renderTarget2.samples = sc < perf.max * 0.8 ? 2 : 4; // struggling machines also get lighter edge smoothing
   renderer.setPixelRatio(sc); composer.setPixelRatio(sc); // each resizes its own buffers
   grade.uniforms.px.value.set(1 / (innerWidth * sc), 1 / (innerHeight * sc));
 }
+function setLite(on) { perf.lite = on; flashlight.castShadow = HIGH && !on; bloom.enabled = !on; }
+{
+  let saved = {}; try { saved = JSON.parse(store.get('lastlight_perf_' + GFX)) || {}; } catch (e) { /* nothing saved */ }
+  if (saved.lite === true) setLite(true);
+  applyScale(Math.max(0.5, Math.min(perf.max, +saved.scale || 1)));
+}
 function updatePerf(raw) {
-  if (raw > 0.5) return; // tab was in the background
+  if (raw > 0.5 || !canPlay()) return;
+  if (perf.warm > 0) { perf.warm -= raw; return; } // the first moments are loading hitches, not the real speed
   perf.t += raw; perf.n++; perf.cool -= raw;
-  if (perf.t < 1.5) return;
+  if (perf.t < 1) return;
   const fps = perf.n / perf.t; perf.t = perf.n = 0;
-  if (canPlay()) {
-    if (fps < 48 && perf.scale > 0.6) { applyScale(Math.max(0.6, Math.round(Math.min(perf.scale - 0.1, perf.scale * Math.sqrt(fps / 60)) * 100) / 100)); perf.cool = 20; }
-    else if (fps > 58 && perf.scale < perf.max && perf.cool <= 0) applyScale(Math.min(perf.max, Math.round((perf.scale + 0.1) * 100) / 100));
+  const was = perf.scale, lite = perf.lite, floor = perf.lite || !HIGH ? 0.5 : 0.6;
+  if (fps < 54) {
+    if (perf.raised !== null) { perf.cap = perf.raised; perf.raised = null; } // the last step up was too much: don't try it again
+    if (was > floor) applyScale(Math.max(floor, Math.round(Math.min(was - 0.1, was * Math.sqrt(fps / 62)) * 100) / 100));
+    else if (HIGH && !perf.lite) setLite(true);
+    perf.cool = 12; perf.warm = 0.4;
+  } else if (perf.cool <= 0) {
+    perf.raised = null;
+    if (fps > 58 && was < Math.min(perf.max, perf.cap)) { perf.raised = was; applyScale(Math.min(perf.max, perf.cap, Math.round((was + 0.1) * 100) / 100)); perf.cool = 6; perf.warm = 0.4; }
   }
-  if (perf.show) $('fps').textContent = `${fps.toFixed(0)} FPS · ${Math.round(perf.scale / perf.max * 100)}% resolution`;
+  if (was !== perf.scale || lite !== perf.lite) store.set('lastlight_perf_' + GFX, JSON.stringify({ scale: perf.scale, lite: perf.lite }));
+  if (perf.show) $('fps').textContent = `${fps.toFixed(0)} FPS · ${Math.round(perf.scale * 100)}% resolution${perf.lite ? ' · reduced effects' : ''} · ${GPU.slice(0, 90)}`;
 }
 addEventListener('keydown', e => { if (e.code === 'KeyP') { perf.show = !perf.show; $('fps').style.display = perf.show ? 'block' : 'none'; } });
 
@@ -3366,7 +3476,9 @@ function frame(now) {
   }
   updateAudio(dt);
   grade.uniforms.time.value = state.time; flameMat.color.setHex(0xffa040).multiplyScalar(1.7 + Math.sin(state.time * 9) * 0.25);
-  if (state.started && !state.running && !state.over && !DEBUG && frameNo++ % 6) return; // paused: nothing moves, so rest the graphics card
+  frameNo++;
+  if (state.started && !state.running && !state.over && !DEBUG && frameNo % 6) return; // paused: nothing moves, so rest the graphics card
+  renderer.shadowMap.needsUpdate = frameNo % 2 === 0; // shadows refresh every other frame
   if (DEBUG) { renderer.info.autoReset = false; renderer.info.reset(); }
   const showVm = state.started && !state.over;
   if (ctxs.length > 1) renderSplit(showVm);
@@ -3380,4 +3492,17 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 if (DEBUG) window.LL = { state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, composer, bloom, roomLights, flashlight, vmScene, vmCam, MAT, grade, spawnBoss, ctxs, enter, withCtx, setupSplit, startGame, AU, Music, flung, wDef, curSlot, machines };
+// prepare every material now, so the first zombie, boss or new gun doesn't cause a hitch
+{
+  const warm = new THREE.Group(), warmVm = new THREE.Group(), w = wandererMats();
+  const add = (g, m) => { const o = new THREE.Mesh(ZG.head, m); o.receiveShadow = false; g.add(o); };
+  for (const m of [...Object.values(ZMAT).flat(), ...Object.values(w).flat(), ...Object.values(MAT)]) add(warm, m);
+  for (const sk of SKINS) for (const m of [sk.metal, sk.metal2, sk.wood, sk.glow]) { add(warm, m); add(warmVm, m); }
+  for (const m of [MAT.brass, MAT.shell]) add(warmVm, m);
+  scene.add(warm); vmScene.add(warmVm);
+  if (HIGH) renderer.setRenderTarget(composer.renderTarget2);
+  renderer.compile(scene, camera); renderer.compile(vmScene, vmCam);
+  renderer.setRenderTarget(null); scene.remove(warm); vmScene.remove(warmVm);
+}
+if (SOFTWARE && !DEBUG) { $('mobile').textContent = 'Your browser is not using your graphics card, so the game will be slow. Turn on "graphics acceleration" (or "hardware acceleration") in the browser settings, then restart it.'; $('mobile').style.display = 'block'; }
 document.body.classList.remove('loading');
