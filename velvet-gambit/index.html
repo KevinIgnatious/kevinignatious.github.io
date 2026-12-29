@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="A theatrical chess match against the house, with a boss-key spreadsheet disguise for when someone walks by.">
+<meta name="description" content="A theatrical chess game: five bosses, two-player mode, and a game review that coaches you.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%99%9F%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <title>Velvet Gambit</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=Space+Mono:wght@400;700&display=swap">
@@ -462,22 +462,6 @@
   .toolbar button:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; border-color:var(--line); }
   .toolbar button:focus-visible{ outline:2px solid var(--bright); outline-offset:2px; }
 
-  .hint-line{
-    text-align:center;
-    margin-top:16px;
-    font-size:11.5px;
-    color:var(--ink-faint);
-    letter-spacing:.02em;
-  }
-  .hint-line{ font-size:13px; }
-  .hint-line kbd{
-    font-family:'Space Mono',monospace;
-    background:#1a1a1a;
-    border:1px solid var(--line);
-    border-radius:3px;
-    padding:1px 6px;
-    color:var(--bright);
-  }
 
   /* ---------------- Curtains (open on load, close on game end) ---------------- */
   #curtains{ position:fixed; inset:0; z-index:40; pointer-events:none; }
@@ -796,10 +780,8 @@
     <button id="undoBtn">⤺ Undo</button>
     <button id="reviewBtn">🔍 Review</button>
     <button id="opponentBtn">🎭 Opponent</button>
-    <button id="bossBtn">🙈 Boss Key</button>
   </div>
 
-  <div class="hint-line">Click a piece, then a highlighted square. <span id="premoveHint">Pre-move while your opponent thinks; right-click cancels.</span> Boss walking by? Tap <kbd>Esc</kbd>.</div>
 </div>
 
 <div id="curtains">
@@ -2056,7 +2038,6 @@ function sanForMove(board, move, sideLegalMoves){
     document.getElementById('sideTag').innerHTML = currentBot.twoPlayer
       ? '<strong>White</strong> and <strong>Black</strong> share this screen — the board turns each move.'
       : 'You play <strong>White</strong> — your opponent plays Black.';
-    document.getElementById('premoveHint').hidden = !!currentBot.twoPlayer;
   }
 
   function buildBotGrid(){
@@ -2844,7 +2825,6 @@ function sanForMove(board, move, sideLegalMoves){
     document.title = showing ? BOSS_TITLE : ORIGINAL_TITLE;
     if (showing) updateBossClock();
   }
-  document.getElementById('bossBtn').addEventListener('click', toggleBoss);
   bossEl.addEventListener('click', function(){ /* stays convincing */ });
   document.addEventListener('keydown', function(e){
     if (e.key === 'Escape'){ toggleBoss(); e.preventDefault(); }
