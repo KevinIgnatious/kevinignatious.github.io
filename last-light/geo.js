@@ -94,7 +94,8 @@ export function loft(rings, { wear = null, tints = null, crease = 42, ew = 0, ca
 // turned part about the z axis: profile of [radius, z]; start and end at radius 0, or let it close on itself
 export function lathe(prof, n = 20, { wear = null, tints = null, crease = 42, x = 0, y = 0 } = {}) {
   const rings = prof.map(([r, z]) => Array.from({ length: n }, (_, i) => { const a = (i + 0.5) / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r, z]; }));
-  return loft(rings, { wear, tints, crease, cap0: prof[0][0] > 0, cap1: prof[prof.length - 1][0] > 0 });
+  const e = prof[prof.length - 1], shut = Math.hypot(e[0] - prof[0][0], e[1] - prof[0][1]) < 1e-7; // a closed ring has no ends to cap
+  return loft(rings, { wear, tints, crease, cap0: !shut && prof[0][0] > 0, cap1: !shut && e[0] > 0 });
 }
 // solid rod with lightly chamfered ends
 export const rod = (r, z0, z1, n = 16, c = 0.0005, x = 0, y = 0) => { c = Math.min(c, r * 0.4); return lathe([[0, z0], [r - c, z0], [r, z0 + c], [r, z1 - c], [r - c, z1], [0, z1]], n, { x, y, wear: [0, 0.8, 0, 0.8, 0] }); };
