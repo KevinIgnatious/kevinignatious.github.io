@@ -369,7 +369,7 @@ export function handRods(side, g, only) {
 // ---------------------------------------------------------------------------
 export function createHands({ HIGH, lit }) {
   const G = buildGlove(HIGH, HIGH ? 512 : 256), geo = { 1: G.geo(1), '-1': G.geo(-1) };
-  const mat = lit({ ...G.tex, ...(HIGH ? { roughness: 1, normalScale: new THREE.Vector2(1, 1) } : {}) }); mat.userData.shared = true;
+  const mat = lit({ matte: true, ...G.tex, ...(HIGH ? { roughness: 1, normalScale: new THREE.Vector2(1, 1) } : {}) }); mat.userData.shared = true;
   const restQ = pose => { const out = []; for (let k = 0; k < 5; k++) { out.push(rootQuat(new THREE.Quaternion(), k, pose)); for (let j = 1; j < 3; j++) out.push(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -pose[k * 5 + 1 + j])); } return out; };
   // one arm: a group at the palm, with bones inside. bones: 0 palm, 1 forearm, then three per finger
   function makeArm(side) {

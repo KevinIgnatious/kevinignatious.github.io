@@ -106,7 +106,7 @@ document.body.prepend(renderer.domElement);
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight,/g, 'if ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0 ) RE_Direct( directLight,');
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x141a26);
+renderer.setClearColor(0x141a26); // no scene.background: it would wipe the hands, which are drawn first; the sky covers everything anyway
 scene.fog = new THREE.FogExp2(0x141a26, 0.021);
 const sky = ART.makeSky(); scene.add(sky);
 let camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
@@ -119,15 +119,22 @@ const vmCam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.01, 10
 const reflections = HIGH ? ART.makeEnvironment(renderer) : null;
 if (HIGH) { vmScene.environment = reflections; vmScene.environmentIntensity = 1.5; }
 vmScene.add(new THREE.HemisphereLight(0xa8b4cc, 0x5a4028, HIGH ? 0.9 : 1.9));
-const vmSun = new THREE.DirectionalLight(0xffd3a0, 2.7); vmSun.position.set(-1, 2, 1); vmScene.add(vmSun);
+const vmSun = new THREE.DirectionalLight(0xffe2c4, 2.4); vmSun.position.set(-1, 2, 1); vmScene.add(vmSun);
 
 // post-processing: world, then the weapon on top, then bloom so muzzle flashes, eyes and glowing things bleed light
 const composer = new THREE.EffectComposer(renderer);
 composer.renderTarget2.samples = 2; // everything is drawn into this one; no pass writes to the other
-const rpMain = new THREE.RenderPass(scene, camera);
-const rpVm = new THREE.RenderPass(vmScene, vmCam); rpVm.clear = false; rpVm.clearDepth = true;
+// The gun and hands are drawn first, right at the front of the depth range, so the world behind them is never shaded.
+// See-through parts (muzzle flash, glass) sit on layer 1 and are drawn last, over the world.
+function drawHands(layer) {
+  const gl = renderer.getContext(); gl.depthRange(0, 0.02); vmCam.layers.set(layer); renderer.render(vmScene, vmCam); gl.depthRange(0, 1);
+}
+function drawView(showVm) { renderer.clear(); if (showVm) drawHands(0); renderer.render(scene, camera); if (showVm) drawHands(1); }
+const clearFirst = root => root.traverse(o => { if (o.material && [o.material].flat().some(m => m.transparent)) o.layers.set(1); });
+const viewPass = new THREE.RenderPass(scene, camera); viewPass.showVm = false;
+viewPass.render = function (r, write, read) { r.setRenderTarget(this.renderToScreen ? null : read); drawView(this.showVm); };
 const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.38, 0.55, 1.5);
-composer.addPass(rpMain); composer.addPass(rpVm); composer.addPass(bloom);
+composer.addPass(viewPass); composer.addPass(bloom);
 const bloomSize = bloom.setSize; bloom.setSize = (w, h) => bloomSize.call(bloom, w / 2, h / 2); // glow is soft, half size is plenty
 const grade = ART.gradePass(renderer.toneMappingExposure); composer.addPass(grade);
 
@@ -2092,7 +2099,7 @@ function weaponChanged() {
 function mountGun() {
   const s = curSlot(), m = vmRoot.userData.m; m.pending = false; m.cyc = 9; m.R.mode = m.L.mode = ''; vmGun.clear();
   if (!s) { vmModel = null; return; }
-  vmModel = gunModel(s.key, s.forged); const u = vmModel.userData; vmGun.add(vmModel, vmFlash, armR, armL); vmFlash.position.copy(u.tip);
+  vmModel = gunModel(s.key, s.forged); const u = vmModel.userData; vmGun.add(vmModel, vmFlash, armR, armL); vmFlash.position.copy(u.tip); clearFirst(vmRoot);
   u.rest = new Map(); vmModel.children.forEach(o => { u.rest.set(o, { p: o.position.clone(), q: o.quaternion.clone() }); }); // where every moving part belongs
   u.holds = shared('holds:' + s.key, () => makeHolds(u)); // solved once per gun; parts are looked up by name below
   m.gun = VIEW[s.key]; m.drum = m.shots; for (let i = 0; i < 6; i++) if (!m.live) m.base[i].x = m.gun.hip[i]; m.live = true;
@@ -3067,9 +3074,13 @@ function updateViewmodel(dt) {
   // ---- moving parts between reloads ----
   if (mdl && !reloading) {
     const A = u.anchors.rack, tr = A ? A.travel : 0.03, c = m.cyc / Math.min(0.095, P.lastFireDur * 0.85), cycle = c < 0.38 ? Math.sin(c / 0.38 * Math.PI / 2) : 1 - slam(c, 0.42, 1);
-    if (cls === 'pistol') setSlide(u, s.mag <= 0 && c > 0.38 ? tr * 0.92 : cycle * tr); // locks back on the last round
+    if (cls === 'pistol') setSlide(u, s && s.mag <= 0 && c > 0.38 ? tr * 0.92 : cycle * tr); // locks back on the last round
     else if (cls === 'smg' || cls === 'lmg' || u.key === 'carbine') setSlide(u, cycle * tr);
     if (u.drum) { m.drum += (m.shots - m.drum) * damp(24, dt); u.drum.rotation.y += (m.drum % 6) * Math.PI / 3; }
+  }
+  if (mdl && u.stock) { // shouldered, a deep stock is behind your eye; it comes into view when the gun is held out
+    m.tuck = (m.tuck ?? 1) + ((1 - Math.max(m.run, r ? r.k : 0)) - (m.tuck ?? 1)) * damp(14, dt); const p = u.rest.get(u.stock).p;
+    u.stock.position.set(p.x, p.y - m.tuck * 0.05, p.z + m.tuck * 0.3); u.stock.visible = m.tuck < 0.96;
   }
   // shotgun pump and sniper bolt after every shot
   const prog = P.fireT > 0 ? 1 - P.fireT / P.lastFireDur : 1; let right = null, work = 0;
@@ -3161,10 +3172,10 @@ function updateWorld(dt) {
     c.t -= dt; c.cycleT -= dt;
     c.holder.position.y = 1.0 + Math.min(1, (3.4 - c.t) / 2) * 0.6;
     if (c.cycleT <= 0) { c.cycleT = 0.08 + (3.4 - c.t) * 0.06; showCrateModel(pick(BOX_POOL)); }
-    if (c.t <= 0) { c.state = 'ready'; c.t = 10; showCrateModel(c.key); }
+    if (c.t <= 0 && !net.guest) { c.state = 'ready'; c.t = 10; showCrateModel(c.key); }
   } else if (c.state === 'ready') {
     c.t -= dt; c.holder.position.y = 1.6 - (1 - c.t / 10) * 0.6;
-    if (c.t <= 0) c.close();
+    if (c.t <= 0 && !net.guest) c.close(); // online, guests wait for the host to say so
   } else {
     c.lidPivot.rotation.x = Math.min(0, c.lidPivot.rotation.x + dt * 3);
   }
@@ -3175,7 +3186,7 @@ function updateWorld(dt) {
     forge.t -= dt; forge.glowMat.color.setRGB(1, 0.35 + rnd() * 0.3, 0.05);
     if (rnd() < 0.3) particles.emit(_v.copy(forge.holder.getWorldPosition(_v2)), 3, 0xffaa33, 4, 0.5, 9, 1);
     forge.holder.position.z = 0.1 - Math.min(1, (3.2 - forge.t) / 0.6) * 0.5 + Math.max(0, 0.6 - forge.t) * 0.85;
-    if (forge.t <= 0) {
+    if (forge.t <= 0 && !net.guest) {
       forge.state = 'ready'; forge.holder.clear();
       const m = gunModel(forge.slot.key, forge.slot.forged); m.scale.setScalar(1.36); m.rotation.y = Math.PI / 2; forge.holder.add(m);
       forge.holder.position.z = 0.1;
@@ -3466,8 +3477,7 @@ function renderSplit(showVm) {
     if (camera.aspect !== w / h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
     vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
     for (const o of ctxs) { o.avatar.root.visible = o !== c && !o.player.out; (o === ctx ? rigGroup : o.rigGroup).visible = o === c; }
-    renderer.clear(); renderer.render(scene, camera);
-    if (showVm) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+    drawView(showVm);
   }
   enter(ctxs[0]);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
@@ -3536,11 +3546,9 @@ function frame(now) {
   if (DEBUG) { renderer.info.autoReset = false; renderer.info.reset(); }
   const showVm = state.started && !state.over;
   if (split) renderSplit(showVm);
-  else if (HIGH) { rpVm.enabled = showVm; composer.render(dt); }
+  else if (HIGH) { viewPass.showVm = showVm; composer.render(dt); }
   else {
-    renderer.clear();
-    renderer.render(scene, camera);
-    if (showVm) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+    drawView(showVm);
   }
 }
 // alone, a slow computer just runs in slow motion; online the clock has to keep up for everybody
@@ -3867,7 +3875,7 @@ if (window.Worker) {
   });
 }
 
-if (DEBUG) window.LL = { net, openLobby, beginOnline, zMap, useIt, obstacles, power, killZombie, hurtZombie, fire, state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, composer, bloom, roomLights, flashlight, vmScene, vmCam, MAT, grade, spawnBoss, ctxs, enter, withCtx, setupSplit, startGame, AU, Music, flung, wDef, curSlot, machines };
+if (DEBUG) window.LL = { viewPass, drawView, net, openLobby, beginOnline, zMap, useIt, obstacles, power, killZombie, hurtZombie, fire, state, player, zombies, windows, giveWeapon, spawnZombie, startRound, spawnPowerup, interactables, doors, crate, forge, THREE, camera, hurtPlayer, pad, melee, decals, updateViewmodel, renderer, scene, perf, setBoards, showCrateModel, collectPowerup, powerups, composer, bloom, roomLights, flashlight, vmScene, vmCam, MAT, grade, spawnBoss, ctxs, enter, withCtx, setupSplit, startGame, AU, Music, flung, wDef, curSlot, machines };
 // prepare every material now, so the first zombie, boss or new gun doesn't cause a hitch
 {
   const warm = new THREE.Group(), warmVm = new THREE.Group(), w = wandererMats();
@@ -3881,4 +3889,5 @@ if (DEBUG) window.LL = { net, openLobby, beginOnline, zMap, useIt, obstacles, po
   renderer.setRenderTarget(null); scene.remove(warm); vmScene.remove(warmVm);
 }
 if (SOFTWARE && !DEBUG) { $('mobile').textContent = 'Your browser is not using your graphics card, so the game will be slow. Turn on "graphics acceleration" (or "hardware acceleration") in the browser settings, then restart it.'; $('mobile').style.display = 'block'; }
+vmScene.traverse(o => { if (o.isLight) o.layers.enableAll(); });
 document.body.classList.remove('loading');

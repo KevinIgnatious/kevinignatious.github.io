@@ -82,19 +82,19 @@ function finishMat(o, bare, bareRough = 0.32, glowScale = [1, 1]) {
 const TILE = { metal: [16, 16], metal2: [16, 16], poly: [60, 60], grip: [64, 64], wood: [4, 11], dot: [16, 16] }; // textures per metre
 const NG = HIGH ? { normalMap: SKIN_TEX.gripN } : {}, NP = HIGH ? { normalMap: SKIN_TEX.polyN } : {};
 const SKINS = [
-  { metal: finishMat({ map: SKIN_TEX.metal, color: HIGH ? 0x7e828a : 0x565a62, metalness: 0.82, roughness: 0.42, envMapIntensity: 1.0 }, 0xb4b2ac),
-    metal2: finishMat({ map: SKIN_TEX.metal, color: 0xa4a5a8, metalness: 0.85, roughness: 0.4, envMapIntensity: 1.0 }, 0xd8d5cc),
-    poly: finishMat({ map: SKIN_TEX.poly, color: 0x4c4e53, roughness: 0.62, ...NP }, 0x66686d, 0.5),
-    grip: finishMat({ map: SKIN_TEX.gripC || SKIN_TEX.poly, color: 0x46484d, roughness: 0.7, ...NG }, 0x5f6166, 0.55),
+  { metal: finishMat({ map: SKIN_TEX.metal, color: HIGH ? 0x41454d : 0x3a3e46, metalness: 0.5, roughness: 0.55, envMapIntensity: 1.0 }, 0x74767b),
+    metal2: finishMat({ map: SKIN_TEX.metal, color: 0x8c8f96, metalness: 0.85, roughness: 0.4, envMapIntensity: 1.0 }, 0xb0aea8),
+    poly: finishMat({ map: SKIN_TEX.poly, color: 0x2f333b, roughness: 0.62, ...NP }, 0x66686d, 0.5),
+    grip: finishMat({ map: SKIN_TEX.gripC || SKIN_TEX.poly, color: 0x2b2f37, roughness: 0.72, ...NG }, 0x5f6166, 0.55),
     wood: finishMat({ map: SKIN_TEX.wood, color: 0xf4ece0, roughness: 0.5, ...NP }, 0xa9855c, 0.7),
-    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x55ff7a).multiplyScalar(1.4) }), color: 0x55ff7a },
+    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd25a).multiplyScalar(1.4) }), color: 0xffd25a },
   ...[['void', 'voidGlow', 1.3, 0xb06cff, 1.5, 0xc080ff, 0xb39ae0], ['molten', 'moltenGlow', 1.6, 0xffa030, 1.6, 0xffa040, 0xd8a468]].map(([map, glow, k, c, ck, color, bare]) => {
     const f = (tone, e, x = {}, gs = [0.55, 0.55]) => finishMat({ map: SKIN_TEX[map], color: tone, metalness: 0.7, roughness: 0.4, emissive: 0xffffff, emissiveMap: SKIN_TEX[glow], emissiveIntensity: e, envMapIntensity: 1, ...x }, bare, 0.32, gs);
     return { metal: f(0xffffff, k), metal2: f(0xffffff, k * 0.6), poly: f(0x9a9aa4, k * 0.5, { metalness: 0.2, roughness: 0.6, ...NP }, [0.15, 0.15]), grip: f(0x90909a, k * 0.4, { metalness: 0.2, roughness: 0.65, ...NG }, [0.14, 0.14]), wood: f(0xffffff, k * 0.9, NP, [2.1, 0.76]),
       glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(ck) }), color };
   }),
 ];
-SKINS.forEach(sk => { sk.glow.userData.shared = true; sk.brass = MAT.brass; sk.shell = MAT.shell; sk.dot = sk.color === 0x55ff7a ? sk.metal : sk.glow; });
+SKINS.forEach(sk => { sk.glow.userData.shared = true; sk.brass = MAT.brass; sk.shell = MAT.shell; sk.dot = sk.color === 0xffd25a ? sk.metal : sk.glow; });
 const VORTEX_GLOW = [0x40e0ff, 0xb06cff, 0xffa030];
 const glassMat = lit({ color: 0x9fd8ff, transparent: true, opacity: 0.35, depthWrite: false }); glassMat.userData.shared = true;
 
@@ -129,15 +129,12 @@ function gunModel(key, level = 0) {
   }
   const c = info.at, u = g.userData, vec = a => a ? V(...a) : null, A = info.anchors, box = a => a ? { ...a, pos: vec(a.pos) } : null;
   Object.assign(u, { key, cls: WEAPONS[key].cls, tip: vec(c.tip), port: vec(c.port), sight: V(0, c.sight[0], c.sight[1]), mag: O.mag || null, slide: O.slide ? [O.slide] : null, pump: O.pump || null, drum: O.drum || null, hinge: O.hinge || null,
-    cover: O.cover || null, belt: O.belt0 ? Object.keys(O).filter(k => /^belt\d/.test(k)).map(k => O[k]) : null, round: O.round || null, orb: O.orb || null, spin: O.spin || null,
+    cover: O.cover || null, belt: O.belt0 ? Object.keys(O).filter(k => /^belt\d/.test(k)).map(k => O[k]) : null, round: O.round || null, orb: O.orb || null, stock: O.stock || null, spin: O.spin || null,
     anchors: { grip: box(A.grip), trigger: vec(A.trigger), fore: box(A.fore), mag: box(A.mag), rack: box(A.rack), butt: vec(A.butt), frameW: A.frameW, release: vec(A.release) } });
   if (u.round) u.round.visible = false;
   if (u.slide) u.slide[0].userData.z0 = u.slide[0].position.z;
   for (const o of [u.mag, u.pump, u.drum]) if (o) { o.userData.base = o.position.clone(); o.userData.rot = o.rotation.clone(); }
-  // legacy, until the hands stop reading it
-  const top = A.fore.kind === 'pistol'; u.rack = A.rack ? u.anchors.rack.pos.clone() : null;
   if (info.flip && u.mag) u.mag.userData.flip = vec(info.flip); // turn the pair about this point
-  u.hold = { right: u.anchors.grip.pos.clone(), slant: -A.grip.slant, left: u.anchors.fore.pos.clone(), shape: top || A.fore.kind === 'vertical' ? 'wrap' : 'cradle', tilt: [0, 0, 0], wide: 1, hip: top ? V(0.12, -0.13, -0.38) : V(0.13, -0.15, -0.34) };
   return g;
 }
 
