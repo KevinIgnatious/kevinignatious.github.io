@@ -1958,7 +1958,7 @@ function updateProjectiles(dt) {
 // ---------------------------------------------------------------------------
 // each player owns a viewmodel rig; the variables below point at the rig of the player being processed
 let rigGroup, vmRoot, vmGun, armR, armL, vmKnife, vmBottle, bottleMat, bottleLabel, bottleArm, shells, vmFlash;
-const { makeArm, setPose, aimForearm, stats: HAND_STATS, mat: handMat } = createHands({ HIGH, lit });
+const { makeArm, setPose, aimForearm } = createHands({ HIGH, lit });
 const _v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const labelTexCache = {};
 function labelTex(id) {
@@ -1982,12 +1982,12 @@ const flashTex = (() => {
 // ---- how each gun sits in the view (metres, radians; the origin is where the hand meets the gun) ----
 // hip: ready to fire. run: carried while sprinting. eye: how far the rear sight is from the eye when aiming
 const VIEW = {
-  sidearm:   { hip: [0.070, -0.070, -0.245, 0.070, 0.17, -0.05], run: [0.105, -0.150, -0.285, 0.62, 0.34, -0.10], eye: 0.31, one: true },
-  cannon:    { hip: [0.074, -0.078, -0.255, 0.070, 0.17, -0.05], run: [0.110, -0.165, -0.300, 0.66, 0.30, -0.10], eye: 0.33, one: true },
+  sidearm:   { hip: [0.072, -0.080, -0.285, 0.085, 0.17, -0.05], run: [0.105, -0.150, -0.285, 0.62, 0.34, -0.10], eye: 0.31, one: true },
+  cannon:    { hip: [0.076, -0.086, -0.290, 0.085, 0.17, -0.05], run: [0.110, -0.165, -0.300, 0.66, 0.30, -0.10], eye: 0.33, one: true },
   carbine:   { hip: [0.082, -0.108, -0.280, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.345, 0.460, 0.800, 0.260], eye: 0.20 },
   storm:     { hip: [0.080, -0.100, -0.285, 0.035, 0.110, -0.030], run: [0.100, -0.135, -0.335, 0.520, 0.680, 0.200], eye: 0.21 },
   trench:    { hip: [0.082, -0.100, -0.285, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.350, 0.460, 0.800, 0.260], eye: 0.22 },
-  ar7:       { hip: [0.082, -0.112, -0.285, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.345, 0.460, 0.780, 0.240], eye: 0.19 },
+  ar7:       { hip: [0.092, -0.118, -0.290, 0.035, 0.060, -0.030], run: [0.105, -0.150, -0.345, 0.460, 0.780, 0.240], eye: 0.19 },
   bulldog:   { hip: [0.090, -0.135, -0.295, 0.030, 0.095, -0.020], run: [0.120, -0.120, -0.350, -0.220, 0.660, -0.100], eye: 0.20 },
   longshot:  { hip: [0.082, -0.112, -0.280, 0.035, 0.100, -0.030], run: [0.105, -0.155, -0.345, 0.460, 0.800, 0.260], eye: 0.16 },
   boomstick: { hip: [0.082, -0.100, -0.285, 0.035, 0.100, -0.030], run: [0.105, -0.145, -0.350, 0.500, 0.760, 0.240], eye: 0.24 },
@@ -3028,7 +3028,7 @@ function updateViewmodel(dt) {
   // ---- which gun is up: a switch drops the old one, then raises the new one ----
   const swapDur = P.perks.has('quickhand') ? 0.25 : 0.5;
   if (m.pending && P.swapT < swapDur * 0.66) { mountGun(); m.low.x = 1; m.low.v = 0; }
-  const mdl = vmModel, u = mdl && mdl.userData, VW = m.gun, cls = d && d.cls, sp = Math.hypot(P.vel.x, P.vel.z), aim = P.ads, free = 1 - aim, B = m.base;
+  const mdl = vmModel, u = mdl && mdl.userData, VW = m.gun, cls = u && u.cls, sp = Math.hypot(P.vel.x, P.vel.z), aim = P.ads, free = 1 - aim, B = m.base;
   const reloading = P.reloadT > 0 && !!mdl && !m.pending, rt = reloading ? 1 - P.reloadT / P.reloadDur : 0;
   // ---- where the gun wants to be ----
   m.run += ((P.sprinting && !reloading && P.throwT <= 0 && P.fireT < 0 && sp > 2 ? 1 : 0) - m.run) * damp(P.sprinting ? 9 : 14, dt);
