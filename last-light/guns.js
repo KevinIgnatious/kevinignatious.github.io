@@ -83,7 +83,7 @@ const TILE = { metal: [16, 16], metal2: [16, 16], poly: [60, 60], grip: [64, 64]
 const NG = HIGH ? { normalMap: SKIN_TEX.gripN } : {}, NP = HIGH ? { normalMap: SKIN_TEX.polyN } : {};
 const SKINS = [
   { metal: finishMat({ map: SKIN_TEX.metal, color: HIGH ? 0x7e828a : 0x565a62, metalness: 0.82, roughness: 0.42, envMapIntensity: 1.0 }, 0xb4b2ac),
-    metal2: finishMat({ map: SKIN_TEX.metal, color: 0xa4a5a8, metalness: 0.85, roughness: 0.34, envMapIntensity: 1.0 }, 0xd8d5cc),
+    metal2: finishMat({ map: SKIN_TEX.metal, color: 0xa4a5a8, metalness: 0.85, roughness: 0.4, envMapIntensity: 1.0 }, 0xd8d5cc),
     poly: finishMat({ map: SKIN_TEX.poly, color: 0x4c4e53, roughness: 0.62, ...NP }, 0x66686d, 0.5),
     grip: finishMat({ map: SKIN_TEX.gripC || SKIN_TEX.poly, color: 0x46484d, roughness: 0.7, ...NG }, 0x5f6166, 0.55),
     wood: finishMat({ map: SKIN_TEX.wood, color: 0xf4ece0, roughness: 0.5, ...NP }, 0xa9855c, 0.7),
