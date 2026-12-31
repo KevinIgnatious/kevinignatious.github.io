@@ -141,5 +141,8 @@ function gunModel(key, level = 0) {
   return g;
 }
 
+// shape the other guns one at a time while the browser is idle, so a new one never causes a hitch
+const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 250), queue = Object.keys(BUILD);
+const next = () => { const k = queue.shift(); if (k) { plan(k); idle(next); } }; setTimeout(() => idle(next), 1200);
 return { gunModel, SKINS, SKIN_TEX, VORTEX_GLOW };
 }
