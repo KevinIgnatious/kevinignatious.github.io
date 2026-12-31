@@ -432,11 +432,12 @@ export function makeHolds(u) {
   // relative to a part: remember the offset from the part's resting place (`part` is a name: the holds are shared by every copy of the gun)
   const rest = {}; for (const k of ['mag', 'pump', 'cover', 'slide']) { const o = partOf(u, k); if (o) { o.updateMatrix(); rest[k] = o.matrix.clone().invert(); } }
   const onPart = (g, part) => { if (!rest[part]) return g; const m = rest[part].clone().multiply(new THREE.Matrix4().compose(g.pos, g.quat, V(1, 1, 1))); m.decompose(g.pos, g.quat, V(1, 1, 1)); g.part = part; return g; };
+  const hq = stock ? tiltQ(0.42) : tq; // on a straight stock the hand sits flatter than the wood does
   const right = (index, thumb) => {
-    const n = V(-0.84, 0, -0.54).applyQuaternion(tq), f = V(-0.04, stock ? 0.10 : 0.02, -1).applyQuaternion(tq), side = V(fw + 0.0005, T.y + 0.027, T.z - 0.012);
-    return grasp(1, { c: V(0.004, -0.004, 0.0), n, f, palm: [-0.0285, -0.0185, -0.047], fingers: {
+    const n = (stock ? V(-0.86, 0.10, -0.48) : V(-0.84, 0, -0.54)).applyQuaternion(hq), f = V(stock ? -0.34 : -0.04, 0.02, -1).applyQuaternion(hq), side = V(fw + 0.0005, T.y + 0.027, T.z - 0.012);
+    return grasp(1, { c: stock ? V(0.008, -0.004, 0.004) : V(0.004, -0.004, 0.0), n, f, palm: [-0.0285, -0.0185, -0.047], fingers: {
       0: { to: index === 'frame' ? side : T.clone().add(V(0.001, 0, index === 'press' ? 0.006 : 0.0015)), rest: index === 'frame' ? [0.05, 0.15, 0.25, 0.15, 0] : [0, 0.45, 0.75, 0.4, 0], gap: index === 'frame' ? 0.0085 : 0.0095 },
-      4: { to: thumb || (stock ? V(-G.width / 2 - 0.002, G.pos.y + 0.022, G.pos.z - 0.030) : V(-fw, floor + 0.012, T.z + 0.004)), loose: 0.003 } } }, [gripBox, frame]);
+      4: { to: thumb || (stock ? V(-G.width / 2 - 0.001, -0.012, -0.022) : V(-fw, floor + 0.012, T.z + 0.004)), loose: 0.003 } } }, [gripBox, frame]);
   };
   const make = {
     grip: () => right('frame'), trig: () => right('trigger'), press: () => right('press'),
@@ -471,9 +472,9 @@ export function makeHolds(u) {
     // loose rounds: held at the fingertips, relative to the round itself
     round: () => {
       const n = u.cls, z0 = V(0, 0, -0.03), z1 = V(0, 0, 0.03);
-      const g = n === 'cannon' ? grasp(-1, { c: V(-0.020, -0.004, 0.026), n: V(0.86, 0.30, -0.42), f: V(0.35, 0.05, -0.94), palm: [0.006, -0.0205, -0.092], fingers: { 4: { to: V(-0.002, 0.021, 0.022) } } }, [rod(z0, z1, 0.021)])
+      const g = n === 'cannon' ? grasp(-1, { c: V(-0.006, -0.020, 0.018), n: V(0.30, 0.94, 0.05), f: V(0.86, -0.12, -0.50), palm: [0.004, -0.0205, -0.086], fingers: { 4: { to: V(-0.018, 0.010, 0.020) } } }, [rod(z0, z1, 0.021)])
         : u.key === 'carbine' ? grasp(-1, { c: V(-0.002, 0.040, 0.010), n: V(0.30, -0.95, 0), f: V(0.62, -0.30, -0.72), palm: [0.008, -0.0205, -0.098], fingers: { 4: { to: V(-0.008, 0.024, 0.030) } } }, [box(V(0, 0, 0), [0.009, 0.034, 0.028], 0.004)])
-        : n === 'boom' ? grasp(-1, { c: V(-0.012, -0.012, 0.030), n: V(0.55, 0.76, -0.34), f: V(0.42, 0.22, -0.88), palm: [0.004, -0.0205, -0.094], fingers: { 4: { to: V(-0.012, 0.012, 0.026) } } }, [box(V(0, 0, 0), [0.028, 0.010, 0.034], 0.009)])
+        : n === 'boom' ? grasp(-1, { c: V(-0.014, -0.011, 0.020), n: V(0.40, 0.74, 0.51), f: V(0.85, 0.20, -0.45), palm: [0.004, -0.0205, -0.090], fingers: { 4: { to: V(-0.024, 0.006, 0.026) } } }, [box(V(0, 0, 0), [0.028, 0.010, 0.034], 0.009)])
         : grasp(-1, { c: V(-0.004, -0.010, 0.022), n: V(0.42, 0.88, -0.22), f: V(0.38, 0.16, -0.90), palm: [0.008, -0.0205, -0.098], fingers: { 4: { to: V(-0.008, 0.003, 0.030) } } }, [rod(z0, z1, 0.0105)]);
       g.part = 'round'; return g;
     },

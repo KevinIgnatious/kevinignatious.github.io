@@ -1984,15 +1984,15 @@ const flashTex = (() => {
 const VIEW = {
   sidearm:   { hip: [0.055, -0.073, -0.215, 0.055, 0.20, 0.03], run: [0.105, -0.150, -0.285, 0.62, 0.34, -0.10], eye: 0.31, one: true },
   cannon:    { hip: [0.060, -0.082, -0.230, 0.055, 0.20, 0.03], run: [0.110, -0.165, -0.300, 0.66, 0.30, -0.10], eye: 0.33, one: true },
-  carbine:   { hip: [0.092, -0.138, -0.250, 0.030, 0.085, -0.03], run: [0.085, -0.215, -0.285, 0.42, 0.82, 0.30], eye: 0.20 },
-  storm:     { hip: [0.090, -0.128, -0.265, 0.030, 0.095, -0.03], run: [0.090, -0.190, -0.280, 0.50, 0.70, 0.24], eye: 0.21 },
-  trench:    { hip: [0.092, -0.132, -0.250, 0.030, 0.085, -0.03], run: [0.090, -0.215, -0.285, 0.42, 0.84, 0.30], eye: 0.20 },
-  ar7:       { hip: [0.092, -0.140, -0.255, 0.030, 0.085, -0.03], run: [0.090, -0.215, -0.285, 0.40, 0.80, 0.28], eye: 0.19 },
-  bulldog:   { hip: [0.098, -0.160, -0.260, 0.025, 0.080, -0.02], run: [0.100, -0.215, -0.290, -0.24, 0.72, -0.12], eye: 0.20 },
-  longshot:  { hip: [0.094, -0.142, -0.250, 0.030, 0.085, -0.03], run: [0.085, -0.225, -0.285, 0.42, 0.84, 0.30], eye: 0.16 },
-  boomstick: { hip: [0.092, -0.128, -0.255, 0.030, 0.090, -0.03], run: [0.095, -0.205, -0.285, 0.46, 0.80, 0.28], eye: 0.22 },
-  ray:       { hip: [0.092, -0.128, -0.290, 0.035, 0.105, -0.02], run: [0.100, -0.195, -0.300, 0.44, 0.66, 0.20], eye: 0.27 },
-  vortex:    { hip: [0.096, -0.135, -0.290, 0.030, 0.100, -0.02], run: [0.100, -0.205, -0.300, 0.40, 0.66, 0.20], eye: 0.27 },
+  carbine:   { hip: [0.082, -0.108, -0.280, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.345, 0.460, 0.800, 0.260], eye: 0.20 },
+  storm:     { hip: [0.080, -0.100, -0.285, 0.035, 0.110, -0.030], run: [0.100, -0.135, -0.335, 0.520, 0.680, 0.200], eye: 0.21 },
+  trench:    { hip: [0.082, -0.100, -0.285, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.350, 0.460, 0.800, 0.260], eye: 0.22 },
+  ar7:       { hip: [0.082, -0.112, -0.285, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.345, 0.460, 0.780, 0.240], eye: 0.19 },
+  bulldog:   { hip: [0.090, -0.135, -0.295, 0.030, 0.095, -0.020], run: [0.120, -0.120, -0.350, -0.220, 0.660, -0.100], eye: 0.20 },
+  longshot:  { hip: [0.082, -0.112, -0.280, 0.035, 0.100, -0.030], run: [0.105, -0.155, -0.345, 0.460, 0.800, 0.260], eye: 0.16 },
+  boomstick: { hip: [0.082, -0.100, -0.285, 0.035, 0.100, -0.030], run: [0.105, -0.145, -0.350, 0.500, 0.760, 0.240], eye: 0.24 },
+  ray:       { hip: [0.084, -0.105, -0.300, 0.040, 0.120, -0.020], run: [0.110, -0.140, -0.350, 0.460, 0.620, 0.180], eye: 0.27 },
+  vortex:    { hip: [0.088, -0.112, -0.310, 0.035, 0.115, -0.020], run: [0.110, -0.150, -0.360, 0.420, 0.620, 0.180], eye: 0.27 },
 };
 // recoil as peaks: back (m), up (m), muzzle rise, twist left or right, roll (radians); then how stiff and how damped the return is
 const KICK = {
@@ -2026,7 +2026,9 @@ const vmKnife = new THREE.Group(); G.add(vmKnife); vmKnife.visible = false;
   arm.position.copy(g.pos); arm.quaternion.copy(g.quat); setPose(arm, g.pose); vmKnife.add(arm); vmKnife.userData.arm = arm;
   addBox(vmKnife, 0.024, 0.029, 0.112, MAT.gunWood); addBox(vmKnife, 0.026, 0.032, 0.012, MAT.gunMetal2, 0, 0, 0.056);
   addBox(vmKnife, 0.018, 0.056, 0.009, MAT.gunMetal2, 0, 0, -0.060);
-  addBox(vmKnife, 0.0045, 0.030, 0.150, MAT.knife, 0, 0.002, -0.138); addBox(vmKnife, 0.0045, 0.022, 0.040, MAT.knife, 0, 0.008, -0.222).rotation.x = 0.42;
+  // a drop-point blade with ground edges
+  const blade = shared('blade', () => { const s = new THREE.Shape(); s.moveTo(0, -0.012); s.lineTo(0.112, -0.012); s.quadraticCurveTo(0.150, -0.010, 0.170, 0.007); s.quadraticCurveTo(0.142, 0.0125, 0.118, 0.0125); s.lineTo(0, 0.0125); return new THREE.ExtrudeGeometry(s, { depth: 0.0008, bevelThickness: 0.0018, bevelSize: 0.0035, bevelSegments: 1, curveSegments: 6 }).translate(0, 0, -0.0004).rotateY(Math.PI / 2); });
+  const steel = new THREE.Mesh(blade, MAT.knife); steel.position.set(0, 0.002, -0.063); vmKnife.add(steel);
 }
 // perk bottle
 const vmBottle = new THREE.Group(); G.add(vmBottle); vmBottle.visible = false;
@@ -2865,8 +2867,8 @@ function resetReloadParts(u) {
   if (u.round) u.round.visible = false;
 }
 const setSlide = (u, back) => { for (const o of u.slide || []) o.position.z = o.userData.z0 + back; };
-// turns a part about a point `d` below its own origin
-function turnAbout(o, d, a) { _tmp.set(0, -d, 0).applyQuaternion(o.quaternion).add(o.position); o.quaternion.multiply(_pq.setFromAxisAngle(_o.set(0, 0, 1), a)); o.position.copy(_tmp).sub(_o.set(0, -d, 0).applyQuaternion(o.quaternion)); }
+// turns a part about `c`, a point in its own space
+function turnAbout(o, c, a) { _tmp.copy(c).applyQuaternion(o.quaternion).add(o.position); o.quaternion.multiply(_pq.setFromAxisAngle(_o.set(0, 0, 1), a)); o.position.copy(_tmp).sub(_o.copy(c).applyQuaternion(o.quaternion)); }
 // the sniper's bolt: lifted (turns about the bore) and drawn back
 function boltAt(u, lift, back) { for (const o of u.slide || []) { o.position.z = o.userData.z0 + back; o.rotation.z = lift * 1.05; } }
 // r.set(x, y, z, turn x, turn y, turn z): where the gun goes. r.L / r.R: [[hold, from, to], ...] what each hand is on and when; in between it travels
@@ -2885,7 +2887,7 @@ const RELOADS = {
   // bolt locked open, a clip of rounds thumbed straight down into the top; it slams shut by itself
   carbine(u, t, r) {
     const p = u.port, h = u.sight.y - p.y + 0.02;
-    r.set(0.055, -0.125, -0.290, 0.16, 0.36, 0.10); u.round.visible = t > 0.22 && t < 0.62;
+    r.set(0.045, -0.095, -0.340, 0.16, 0.36, 0.10); u.round.visible = t > 0.22 && t < 0.62;
     r.L = [['fore', 0, 0.02], ['rack', 0.08, 0.15], ['pouch', 0.26, 0.28], ['round', 0.34, 0.63], ['fore', 0.80, 1]];
     const q = track([[0.28, -0.14, -0.34, 0.10, 0, 0.3, 0.5], [0.42, -0.035, h + 0.055, 0.02, -0.15, 0.2, 0.2], [0.49, 0, h + 0.020, 0], [0.54, 0, h, 0], [0.605, 0, -0.012, 0], [1, 0, -0.012, 0]], t); u.round.position.set(q[0], p.y + q[1], p.z + q[2]); u.round.rotation.set(q[3], q[4], q[5]);
     setSlide(u, r.travel * seg(t, 0.09, 0.14) * (1 - slam(t, 0.785, 0.805)));
@@ -2894,20 +2896,20 @@ const RELOADS = {
   // two magazines taped together: pull, flip over, back in, then haul the handle
   storm(u, t, r) {
     const L = u.anchors.mag.length;
-    r.set(0.062, -0.085, -0.310, 0.30, 0.36, -0.42);
+    r.set(0.045, -0.050, -0.360, 0.32, 0.40, -0.40);
     r.L = [['fore', 0, 0.03], ['mag', 0.11, 0.69], ['rack', 0.79, 0.865], ['fore', 0.96, 1]];
-    const q = track([[0.14, 0, 0, 0], [0.23, 0, -L * 1.10, 0.004], [0.31, -0.050, -L * 1.25, 0.03], [0.48, -0.050, -L * 1.25, 0.03], [0.575, 0, -L * 1.08, 0.004], [0.665, 0, 0, 0], [1, 0, 0, 0]], t), flip = seg(t, 0.29, 0.49);
-    place(u, u.mag, q); if (flip > 0 && flip < 1) turnAbout(u.mag, L * 0.5, flip * Math.PI); // the two ends match, so it lands where it started
+    const q = track([[0.14, 0, 0, 0], [0.22, 0, -L * 1.02, 0.004], [0.31, -0.085, -L * 0.62, 0.05], [0.48, -0.085, -L * 0.62, 0.05], [0.575, 0, -L * 1.08, 0.004], [0.665, 0, 0, 0], [1, 0, 0, 0]], t), flip = seg(t, 0.29, 0.49);
+    place(u, u.mag, q); if (flip > 0 && flip < 1) turnAbout(u.mag, u.mag.userData.flip || _s1.set(0, -L * 0.5, 0), flip * Math.PI); // the two ends match, so it lands where it started
     setSlide(u, r.travel * hump(t, 0.80, 0.85, 0.99, 1) * (1 - slam(t, 0.862, 0.878)));
-    r.rz = lerpN(r.rz, -0.12, seg(t, 0.70, 0.80)); r.ry = lerpN(r.ry, 0.26, seg(t, 0.70, 0.80)); r.y -= hump(t, 0.15, 0.24, 0.58, 0.66) * 0.010;
+    r.rz = lerpN(r.rz, -0.12, seg(t, 0.70, 0.80)); r.ry = lerpN(r.ry, 0.26, seg(t, 0.70, 0.80)); r.y -= seg(t, 0.68, 0.79) * 0.035; r.y -= hump(t, 0.15, 0.24, 0.58, 0.66) * 0.010;
     r.kick = bump(t, 0.655, 0.11) + bump(t, 0.87, 0.10) * 0.9; r.pull = hump(t, 0.80, 0.85, 0.86, 0.90);
   },
   // shells thumbed in one at a time from below, then a pump
   trench(u, t, r) {
     const c = clampN((t - 0.12) / 0.17, 0, 3.999), n = c % 1, live = t > 0.12 && t < 0.80, away = 1 - seg(n, 0.06, 0.56), push = seg(n, 0.62, 0.84), P = u.anchors.trigger;
-    r.set(0.070, -0.075, -0.300, 0.40, 0.42, -0.72);
+    r.set(0.055, -0.055, -0.340, 0.40, 0.44, -0.72);
     u.round.visible = live && n > 0.05 && n < 0.86;
-    u.round.position.set(-0.10 * away, P.y + 0.008 - 0.26 * away - 0.014 * (1 - push), P.z - 0.055 + 0.10 * away + 0.034 - push * 0.050); u.round.rotation.set(0.35 * (1 - push), -0.5 * away, 0);
+    u.round.position.set(-0.10 * away, P.y + 0.008 - 0.20 * away - 0.014 * (1 - push), P.z - 0.055 + 0.10 * away + 0.034 - push * 0.050); u.round.rotation.set(0.35 * (1 - push), -0.5 * away, 0);
     r.L = [['fore', 0, 0.03], ['round', 0.115, 0.80], ['fore', 0.865, 1]];
     r.pump = seg(t, 0.875, 0.90) * (1 - seg(t, 0.915, 0.942)); r.kick = (live ? bump(n, 0.76, 0.24) * 0.40 : 0) + bump(t, 0.895, 0.05) * 0.5 + bump(t, 0.938, 0.06) * 0.8;
     const lev = seg(t, 0.80, 0.87); r.rx = lerpN(r.rx, 0.16, lev); r.rz = lerpN(r.rz, -0.10, lev); r.ry = lerpN(r.ry, 0.20, lev);
@@ -2915,10 +2917,10 @@ const RELOADS = {
   // the speed reload: fresh magazine in hand first, the old one flicked away, palm on the bolt release
   ar7(u, t, r) {
     const L = u.anchors.mag.length, flick = hump(t, 0.23, 0.295, 0.32, 0.43), fly = Math.max(0, t - 0.295) * 2.3;
-    r.set(0.066, -0.090, -0.300, 0.30, 0.36 - flick * 0.30, -0.38 - flick * 0.55);
+    r.set(0.045, -0.045, -0.380, 0.30, 0.40 - flick * 0.30, -0.38 - flick * 0.55);
     u.round.visible = t < 0.56; const R0 = u.rest.get(u.mag); // the old magazine leaves along its well, then tumbles
     { const s = Math.min(1, fly / 0.10), g = Math.max(0, fly - 0.10); u.round.position.copy(R0.p).add(_tmp.set(0, -s * L, 0).applyQuaternion(R0.q)).add(_o.set(g * 1.5, -g * 0.5 - g * g * 4, g * 0.4)); u.round.quaternion.copy(R0.q).multiply(_pq.setFromEuler(_pe.set(g * 7, 0, -g * 9))); }
-    place(u, u.mag, track([[0.12, -0.16, -0.34, 0.10, -0.4, 0.2, 0.4], [0.25, -0.085, -L * 1.25, 0.05, -0.15, 0.1, 0.35], [0.35, -0.070, -L * 1.20, 0.04, -0.1, 0.1, 0.3], [0.45, 0, -L * 1.08, 0.004], [0.49, 0, -L * 0.9, 0], [0.535, 0, 0, 0], [1, 0, 0, 0]], t)); u.mag.visible = t > 0.10;
+    place(u, u.mag, track([[0.12, -0.16, -0.34, 0.10, -0.4, 0.2, 0.4], [0.25, -0.100, -L * 0.90, 0.05, -0.15, 0.1, 0.45], [0.35, -0.085, -L * 0.95, 0.04, -0.1, 0.1, 0.40], [0.45, 0, -L * 1.08, 0.004], [0.49, 0, -L * 0.9, 0], [0.535, 0, 0, 0], [1, 0, 0, 0]], t)); u.mag.visible = t > 0.10;
     r.L = [['fore', 0, 0.02], ['pouch', 0.09, 0.115], ['mag', 0.16, 0.57], ['slapback', 0.655, 0.66], ['slap', 0.705, 0.75], ['fore', 0.90, 1]]; r.R = [['grip', 0, 0.22], ['release', 0.27, 0.31], ['grip', 0.38, 1]];
     setSlide(u, r.travel * seg(t, 0.02, 0.06) * (1 - slam(t, 0.70, 0.717)));
     r.rz = lerpN(r.rz, -0.20, seg(t, 0.56, 0.66)); r.y -= hump(t, 0.30, 0.36, 0.48, 0.53) * 0.010; r.kick = bump(t, 0.525, 0.11) + bump(t, 0.70, 0.12) * 1.1;
@@ -2926,7 +2928,7 @@ const RELOADS = {
   // open the feed cover, swap the ammunition box, lay the belt, slam the cover, charge it
   bulldog(u, t, r) {
     const L = u.anchors.mag.length;
-    r.set(0.075, -0.150, -0.330, 0.20, 0.36, -0.16);
+    r.set(0.060, -0.110, -0.390, 0.22, 0.40, -0.16);
     if (u.cover) u.cover.rotation.x = -(seg(t, 0.065, 0.14) - slam(t, 0.73, 0.765)) * 1.15;
     place(u, u.mag, track([[0.19, 0, 0, 0], [0.26, -0.010, -L * 0.75, 0.01], [0.33, -0.16, -0.36, 0.10, 0, 0, 0.3], [0.38, -0.16, -0.36, 0.10, 0, 0, 0.3], [0.455, -0.008, -L * 0.70, 0.01, 0, 0, 0.04], [0.515, 0, 0, 0], [1, 0, 0, 0]], t)); u.mag.visible = !(t > 0.33 && t < 0.38);
     u.belt.forEach((b, i) => { b.visible = t < 0.20 || t > 0.585 + i * 0.020; });
@@ -2938,7 +2940,7 @@ const RELOADS = {
   // drum swings out, muzzle up to shake the empties free, six at once from a loader, flicked shut
   cannon(u, t, r) {
     const out = seg(t, 0.12, 0.19) - slam(t, 0.735, 0.77), away = 1 - seg(t, 0.36, 0.55), push = seg(t, 0.565, 0.61), up = hump(t, 0.20, 0.25, 0.29, 0.36), D = u.rest.get(u.drum);
-    r.set(0.045, -0.085, -0.310, 0.30 + up * 0.62, 0.34, -0.10 - out * 0.20 - hump(t, 0.68, 0.73, 0.745, 0.80) * 0.45); r.y -= up * 0.02; r.rx -= hump(t, 0.40, 0.52, 0.64, 0.72) * 0.42; // then muzzle down to drop the fresh ones in
+    r.set(0.030, -0.045, -0.340, 0.30 + up * 0.62, 0.34, -0.10 - out * 0.20 - hump(t, 0.68, 0.73, 0.745, 0.80) * 0.45); r.y -= up * 0.02 + hump(t, 0.38, 0.50, 0.66, 0.74) * 0.02; r.rx -= hump(t, 0.40, 0.52, 0.64, 0.72) * 0.42; // then muzzle down to drop the fresh ones in
     u.drum.position.copy(D.p).add(_o.set(-out * 0.046, -out * 0.014, 0)); u.drum.rotation.y += seg(t, 0.76, 0.94) * Math.PI * 4;
     u.round.position.copy(D.p).add(_o.set(-0.046 - 0.07 * away, -0.014 - 0.26 * away, 0.012 + 0.10 * away + 0.052 * (1 - push))); u.round.rotation.set(0.6 * away, -0.4 * away, 0); u.round.visible = t > 0.34 && t < 0.640;
     u.drum.children.forEach(c => { c.visible = t < 0.27 || t > 0.61; });
@@ -2947,7 +2949,7 @@ const RELOADS = {
   },
   // the trigger hand works the bolt: up, back, new magazine, forward, down
   longshot(u, t, r) {
-    r.set(0.060, -0.118, -0.280, 0.14, 0.24, 0.02); const L = u.anchors.mag ? u.anchors.mag.length : 0.05;
+    r.set(0.045, -0.085, -0.340, 0.16, 0.28, 0.02); const L = u.anchors.mag ? u.anchors.mag.length : 0.05;
     boltAt(u, hump(t, 0.12, 0.155, 0.80, 0.835), r.travel * hump(t, 0.16, 0.205, 0.73, 0.775)); r.pull = hump(t, 0.12, 0.20, 0.24, 0.32);
     r.R = [['grip', 0, 0.04], ['bolt', 0.11, 0.225], ['grip', 0.31, 0.62], ['bolt', 0.70, 0.845], ['grip', 0.94, 1]];
     if (u.mag) { place(u, u.mag, track([[0.30, 0, 0, 0], [0.37, -0.004, -L * 1.15, 0.006], [0.43, -0.13, -0.34, 0.08, 0, 0, 0.4], [0.46, -0.13, -0.34, 0.08, 0, 0, 0.4], [0.56, 0, -L * 1.15, 0.004], [0.615, 0, 0, 0], [1, 0, 0, 0]], t)); u.mag.visible = !(t > 0.43 && t < 0.46); }
@@ -2958,7 +2960,7 @@ const RELOADS = {
   // break it open, two shells together, snapped shut with a flick of the wrist
   boomstick(u, t, r) {
     const open = seg(t, 0.12, 0.185) - slam(t, 0.735, 0.775), away = 1 - seg(t, 0.36, 0.545), push = seg(t, 0.56, 0.61), H = u.rest.get(u.hinge).p, A = -0.60;
-    r.set(0.070, -0.110 + hump(t, 0.70, 0.76, 0.78, 0.90) * 0.02, -0.290, 0.30 + hump(t, 0.69, 0.75, 0.775, 0.88) * 0.24, 0.44, -0.16);
+    r.set(0.050, -0.080 + hump(t, 0.70, 0.76, 0.78, 0.90) * 0.02, -0.340, 0.30 + hump(t, 0.69, 0.75, 0.775, 0.88) * 0.24, 0.44, -0.16);
     u.hinge.rotation.x = A * open;
     // the chambers, turned down with the barrels
     const cy = u.sight.y * 0.55, cz = -H.z - 0.006, c = Math.cos(A), s = Math.sin(A), y = cy - H.y, z = cz + 0.056 * (1 - push);
@@ -2970,7 +2972,7 @@ const RELOADS = {
   // unscrew the spent cell, screw in a live one, and hold on while it winds up
   ray(u, t, r) {
     const L = u.anchors.mag.length;
-    r.set(0.068, -0.080, -0.330, 0.32, 0.34, -0.42);
+    r.set(0.045, -0.050, -0.370, 0.32, 0.34, -0.42);
     const q = track([[0.20, 0, 0, 0], [0.28, 0, -L * 1.1, 0.004], [0.36, -0.14, -0.34, 0.08], [0.42, -0.14, -0.34, 0.08], [0.52, 0, -L * 1.1, 0.004], [0.575, 0, 0, 0], [1, 0, 0, 0]], t); q[4] = hump(t, 0.10, 0.19, 0.60, 0.70) * 1.15; place(u, u.mag, q); u.mag.visible = !(t > 0.36 && t < 0.42);
     r.L = [['fore', 0, 0.02], ['mag', 0.09, 0.74], ['fore', 0.86, 1]];
     const wind = hump(t, 0.72, 0.84, 0.88, 0.96); r.shake = wind * 0.0016; r.charge = wind;
@@ -2978,7 +2980,7 @@ const RELOADS = {
   },
   // nothing to swap: three hard strokes on the pump and the chamber spins back up
   vortex(u, t, r) {
-    r.set(0.072, -0.088, -0.340, 0.24, 0.34, -0.26);
+    r.set(0.050, -0.060, -0.380, 0.24, 0.34, -0.26);
     const n = clampN((t - 0.16) / 0.2, 0, 2.999), k = n % 1, stroke = t > 0.16 && t < 0.76 ? (k < 0.45 ? seg(k, 0, 0.45) : 1 - slam(k, 0.5, 0.78)) : 0;
     place(u, u.mag, [0, -stroke * 0.055, 0]); r.L = [['fore', 0, 0.02], ['mag', 0.11, 0.80], ['fore', 0.93, 1]];
     r.charge = seg(t, 0.16, 0.76) * (1 - seg(t, 0.86, 1)); r.shake = r.charge * 0.0012; r.kick = t < 0.80 && t > 0.2 ? bump(k, 0.76, 0.24) * 0.8 : 0; r.y -= stroke * 0.012; r.rx += stroke * 0.05;
@@ -3033,7 +3035,8 @@ function updateViewmodel(dt) {
   const g = _goal; for (let i = 0; i < 6; i++) g[i] = mdl ? lerpN(VW.hip[i], VW.run[i], m.run) : 0;
   let r = null, shake = 0;
   if (mdl) { // aiming puts the gun's sight line exactly on the centre of the screen
-    const sg = u.sight; g[0] = lerpN(g[0], -sg.x, aim); g[1] = lerpN(g[1], -sg.y, aim); g[2] = lerpN(g[2], -VW.eye - sg.z, aim); for (let i = 3; i < 6; i++) g[i] *= free;
+    const sg = u.sight; g[0] = lerpN(g[0], -sg.x, aim); g[1] = lerpN(g[1], -sg.y, aim); g[2] = lerpN(g[2], Math.min(-0.23, -VW.eye - sg.z), aim); // never with the grip in your face
+    for (let i = 3; i < 6; i++) g[i] *= free;
   }
   if (reloading) {
     r = reloadPose(u, rt, P.reloadDry); const v = [r.x, r.y, r.z, r.rx, r.ry, r.rz]; for (let i = 0; i < 6; i++) g[i] = lerpN(g[i], v[i], r.k);
@@ -3870,7 +3873,7 @@ if (DEBUG) window.LL = { net, openLobby, beginOnline, zMap, useIt, obstacles, po
   const warm = new THREE.Group(), warmVm = new THREE.Group(), w = wandererMats();
   const add = (g, m) => { const o = new THREE.Mesh(ZG.head, m); o.receiveShadow = false; g.add(o); };
   for (const m of [...Object.values(ZMAT).flat(), ...Object.values(w).flat(), ...Object.values(MAT)]) add(warm, m);
-  for (const sk of SKINS) for (const m of [sk.metal, sk.metal2, sk.wood, sk.poly, sk.grip, sk.glow]) { add(warm, m); add(warmVm, m); }
+  for (const sk of SKINS) for (const m of [sk.metal, sk.metal2, sk.wood, sk.poly, sk.grip, sk.glow, sk.vglow, sk.lamp].filter(Boolean)) { add(warm, m); add(warmVm, m); }
   for (const m of [MAT.brass, MAT.shell]) add(warmVm, m);
   scene.add(warm); vmScene.add(warmVm);
   if (HIGH) renderer.setRenderTarget(composer.renderTarget2);
