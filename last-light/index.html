@@ -115,6 +115,12 @@
   @media (max-height: 800px) { .controls { font-size: 13px; padding: 13px 24px; gap: 2px 18px; } .tips { font-size: 13px; margin-top: 7px; } #split { padding: 7px 20px; } #gfx { margin-top: 8px; padding: 5px 14px; } .audio { margin-top: 8px; padding: 5px 12px; } }
   #lobby, #hostleft { display: none; } #lobby { cursor: default; }
   #online, #lobbystart { margin-top: 8px; font: inherit; font-family: var(--serif); font-size: 17px; font-weight: 700; color: #f6e6bd; background: linear-gradient(#93291b, #6a170e); border: 1px solid var(--gold); border-radius: 2px; padding: 10px 22px; cursor: pointer; box-shadow: 0 3px 12px rgba(0,0,0,.5); }
+  .choices { display: flex; flex-direction: column; gap: 10px; width: min(320px, 80vw); margin: 22px 0 14px; }
+  .choices button { font: inherit; font-family: var(--serif); font-size: 19px; color: #d9c79a; background: rgba(30,20,10,.8); border: 1px solid #6b4a24; border-radius: 2px; padding: 11px 20px; cursor: pointer; }
+  .choices button:first-child { font-weight: 700; color: #f6e6bd; background: linear-gradient(#93291b, #6a170e); border-color: var(--gold); }
+  .choices button:hover, .choices button.sel { background: rgba(80,54,26,.95); outline: 2px solid var(--gold); outline-offset: 2px; } .choices button:first-child:hover, .choices button.sel:first-child { background: linear-gradient(#a83221, #7c1c11); }
+  .choices button.ask { color: #ffd9c9; border-color: #d2452c; background: #5a1a10; }
+  #over { cursor: default; }
   #online:hover, #lobbystart:hover { background: linear-gradient(#a83221, #7c1c11); }
   #lobbystart { margin-top: 18px; font-size: 20px; }
   #joinrow { margin-top: 8px; color: #d9c79a; font-size: 14.5px; cursor: default; }
@@ -185,7 +191,7 @@
     <b>V</b><span>Knife</span>
     <b>G</b><span>Throw grenade</span>
     <b>1 / 2 / Wheel</b><span>Switch weapon</span>
-    <b>Esc</b><span>Pause</span>
+    <b>Esc</b><span>Pause, restart or quit</span>
     <b>P</b><span>Show frame rate</span>
   </div>
   <div class="controls">
@@ -198,7 +204,7 @@
     <b>&#9675; Circle / R3</b><span>Knife</span>
     <b>R1 / L1</b><span>Throw grenade</span>
     <b>&#9651; Triangle</b><span>Switch weapon</span>
-    <b>Options</b><span>Pause</span>
+    <b>Options</b><span>Pause, restart or quit</span>
   </div>
   </div>
   <div class="tips">Plug in your controller (USB or Bluetooth) and press any button so the browser can see it.</div>
@@ -229,13 +235,14 @@
   <button id="lobbyleave" type="button">Leave</button>
   <div class="tips">Up to 4 players. The game runs on the host’s computer, so the player with the best computer and connection should host. If the host leaves, the game ends.</div>
 </div>
-<div id="pause" class="screen"><h1 style="font-size:60px">PAUSED</h1><div class="go"><span class="kbonly">Click to resume</span><span class="padonly">Press &#10005; to resume</span></div><div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div></div>
+<div id="pause" class="screen"><h1 id="pausetitle" style="font-size:60px">PAUSED</h1>
+  <div class="choices"><button id="resume" type="button">Resume</button><button id="restart" type="button">Restart</button><button id="quit" type="button">Quit to menu</button></div><div class="audio"><label>Master <input type="range" min="0" max="100" data-k="master"></label><label>Music <input type="range" min="0" max="100" data-k="music"></label><label>Effects <input type="range" min="0" max="100" data-k="sfx"></label></div></div>
 <div id="over" class="screen">
   <h1 style="font-size:66px">YOU DIED</h1>
   <h2 id="hostleft">The host left the game.</h2>
   <h2 id="survived"></h2>
   <div class="stats" id="stats"></div>
-  <div class="go"><span class="kbonly">Click to try again</span><span class="padonly">Press &#10005; to try again</span></div>
+  <div class="choices"><button id="againbtn" type="button">Play again</button><button id="overquit" type="button">Quit to menu</button></div>
 </div>
 
 <script type="module" src="game.js"></script>

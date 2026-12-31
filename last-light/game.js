@@ -2540,8 +2540,8 @@ function pollPad(dt) {
   if (now.some(Boolean) || pad.mx || pad.my || pad.lx || pad.ly) setInputMode(true);
   if (!state.started && net.on) { if (net.host && !net.failed && hit(9)) beginOnline(); return; }
   if (!state.started) { if (hit(3)) startGame(true, true); else if (hit(0) || hit(9)) startGame(true); return; }
-  if (state.over) { if (hit(0) || hit(9)) again(); return; }
-  if (!state.running || state.away) { pad.mx = pad.my = 0; pad.fire = pad.ads = pad.use = pad.useHeld = false; if (hit(0) || hit(9)) resumeGame(true); return; }
+  if (state.over) { padMenu($('over'), hit); return; }
+  if (!state.running || state.away) { pad.mx = pad.my = 0; pad.fire = pad.ads = pad.use = pad.useHeld = false; if (hit(9) || hit(1)) resumeGame(true); else padMenu($('pause'), hit); return; }
   if (hit(9)) { pauseGame(); return; }
   pad.fire = btn(7); if (hit(7)) mouseClicked = true;
   pad.ads = btn(6);
@@ -2591,12 +2591,36 @@ function startGame(viaPad, split, guest) {
       }
     }, 700);
   }
-  if (!guest) setTimeout(() => startRound(1), 2500);
+  // the first round waits until you are really playing
+  const first = () => { if (state.running) setTimeout(() => startRound(1), 2500); else setTimeout(first, 150); }; if (!guest) first();
 }
+// ---- pause and game-over menus: mouse, keyboard (Tab / arrows, Enter) or controller (d-pad, Cross) ----
+const menuButtons = box => [...box.querySelectorAll('button')].filter(b => b.offsetParent);
+function pickButton(box, step) {
+  const list = menuButtons(box); if (!list.length) return; const at = list.findIndex(b => b.classList.contains('sel')), n = at < 0 ? 0 : (at + step + list.length) % list.length;
+  list.forEach((b, i) => b.classList.toggle('sel', i === n)); list[n].focus({ preventScroll: true });
+}
+function padMenu(box, hit) { if (box.style.display !== 'flex') return; if (hit(12) || hit(14)) pickButton(box, -1); else if (hit(13) || hit(15)) pickButton(box, 1); else if (hit(0)) { const b = menuButtons(box); (b.find(x => x.classList.contains('sel')) || b[0]).click(); } }
+addEventListener('keydown', e => { const box = [$('pause'), $('over')].find(b => b.style.display === 'flex'); if (!box || e.target.type === 'range') return; if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') pickButton(box, -1); else if (e.code === 'ArrowDown' || e.code === 'ArrowRight') pickButton(box, 1); });
+// leaving throws the run away, so the button asks once more before it does it
+function sure(btn, text, act) {
+  const plain = btn.textContent;
+  btn.addEventListener('click', e => { e.stopPropagation(); if (btn.classList.contains('ask')) { act(); return; } btn.classList.add('ask'); btn.textContent = typeof text === 'function' ? text() : text; setTimeout(() => { btn.classList.remove('ask'); btn.textContent = btn.dataset.plain || plain; }, 3500); });
+}
+const saveBest = () => { if (state.round > (+store.get('lastlight_best') || 0)) store.set('lastlight_best', state.round); };
+function restart() { saveBest(); try { sessionStorage.setItem('lastlight_go', split ? 'split' : 'solo'); } catch (e) { /* storage blocked: the title screen comes up instead */ } location.reload(); }
+function quitToMenu() { saveBest(); if (net.on) leaveLobby(); else location.reload(); }
+$('resume').addEventListener('click', e => { e.stopPropagation(); $('pause').click(); });
+sure($('restart'), 'Sure? This run will be lost', restart);
+sure($('quit'), () => net.host ? 'Sure? This ends it for everyone' : 'Sure? This run will be lost', quitToMenu);
+$('againbtn').addEventListener('click', () => again()); $('overquit').addEventListener('click', quitToMenu);
 function pauseGame() {
+  $('pausetitle').textContent = 'PAUSED'; $('restart').style.display = net.on ? 'none' : ''; $('quit').textContent = $('quit').dataset.plain = net.on ? (net.host ? 'End game for everyone' : 'Leave game') : 'Quit to menu';
+  for (const b of [$('restart'), $('quit')]) b.classList.remove('ask'); $('restart').textContent = 'Restart';
   // the others keep playing, so online the menu opens but the world doesn't stop
   if (net.on) { state.away = true; for (const k in keys) keys[k] = false; } else state.running = false; $('pause').style.display = 'flex';
   mouseDown = false; adsHeld = false; interactHeld = false;
+  menuButtons($('pause')).forEach((b, i) => b.classList.toggle('sel', i === 0 && pad.active));
 }
 function resumeGame(viaPad) {
   initAudio();
@@ -2607,8 +2631,7 @@ $('menu').addEventListener('click', () => startGame(false));
 $('split').addEventListener('click', e => { e.stopPropagation(); startGame(false, true); });
 $('pause').addEventListener('click', () => { if (state.noLock && !pad.active) { state.noLock = false; lock(); setTimeout(() => { if (!document.pointerLockElement) resumeGame(true); }, 600); } else resumeGame(pad.active); });
 // online, everyone who clicks comes back to the same lobby
-function again() { if (net.on) try { sessionStorage.setItem('lastlight_room', JSON.stringify({ host: net.host, code: net.code, again: true })); } catch (e) { /* storage blocked */ } location.reload(); }
-$('over').addEventListener('click', again);
+function again() { if (net.on) try { sessionStorage.setItem('lastlight_room', JSON.stringify({ host: net.host, code: net.code, again: true })); } catch (e) { /* storage blocked */ } if (net.on) location.reload(); else restart(); }
 $('gfx').addEventListener('click', e => {
   e.stopPropagation();
   try { localStorage.setItem('lastlight_gfx', HIGH ? 'low' : 'high'); } catch (err) { /* storage blocked */ }
@@ -3859,6 +3882,11 @@ $('lobbystart').addEventListener('click', () => { if (net.host && !net.failed) b
 $('lobbyleave').addEventListener('click', leaveLobby);
 $('lobbyname').addEventListener('change', () => { net.name = cleanName($('lobbyname').value) || net.name; $('lobbyname').value = net.name; store.set('lastlight_name', net.name); if (net.host) sendLobby(); else net.up({ t: 'hi', v: PROTOCOL, name: net.name }); });
 $('lobbycopy').addEventListener('click', async () => { const i = $('lobbylink'); try { await navigator.clipboard.writeText(i.value); } catch (e) { i.select(); document.execCommand('copy'); } $('lobbycopy').textContent = 'Copied'; setTimeout(() => { $('lobbycopy').textContent = 'Copy link'; }, 1600); });
+// "Restart" reloads the page and comes straight back here, one click from playing
+{
+  let go = null; try { go = sessionStorage.getItem('lastlight_go'); sessionStorage.removeItem('lastlight_go'); } catch (e) { /* storage blocked */ }
+  if (go) setTimeout(() => { if (state.started || net.on) return; startGame(true, go === 'split'); state.noLock = false; pauseGame(); $('pausetitle').textContent = 'READY?'; $('restart').style.display = 'none'; }, 0);
+}
 // someone followed an invitation, or is back for another go in the same lobby
 {
   const q = cleanCode(new URLSearchParams(location.search).get('lobby')); let room = null; try { room = JSON.parse(sessionStorage.getItem('lastlight_room')); } catch (e) { /* storage blocked */ }
