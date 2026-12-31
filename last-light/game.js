@@ -1982,8 +1982,8 @@ const flashTex = (() => {
 // ---- how each gun sits in the view (metres, radians; the origin is where the hand meets the gun) ----
 // hip: ready to fire. run: carried while sprinting. eye: how far the rear sight is from the eye when aiming
 const VIEW = {
-  sidearm:   { hip: [0.055, -0.073, -0.215, 0.055, 0.20, 0.03], run: [0.105, -0.150, -0.285, 0.62, 0.34, -0.10], eye: 0.31, one: true },
-  cannon:    { hip: [0.060, -0.082, -0.230, 0.055, 0.20, 0.03], run: [0.110, -0.165, -0.300, 0.66, 0.30, -0.10], eye: 0.33, one: true },
+  sidearm:   { hip: [0.070, -0.070, -0.245, 0.070, 0.17, -0.05], run: [0.105, -0.150, -0.285, 0.62, 0.34, -0.10], eye: 0.31, one: true },
+  cannon:    { hip: [0.074, -0.078, -0.255, 0.070, 0.17, -0.05], run: [0.110, -0.165, -0.300, 0.66, 0.30, -0.10], eye: 0.33, one: true },
   carbine:   { hip: [0.082, -0.108, -0.280, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.345, 0.460, 0.800, 0.260], eye: 0.20 },
   storm:     { hip: [0.080, -0.100, -0.285, 0.035, 0.110, -0.030], run: [0.100, -0.135, -0.335, 0.520, 0.680, 0.200], eye: 0.21 },
   trench:    { hip: [0.082, -0.100, -0.285, 0.035, 0.100, -0.030], run: [0.105, -0.150, -0.350, 0.460, 0.800, 0.260], eye: 0.22 },
@@ -2897,10 +2897,10 @@ const RELOADS = {
   storm(u, t, r) {
     const L = u.anchors.mag.length;
     r.set(0.045, -0.050, -0.360, 0.32, 0.40, -0.40);
-    r.L = [['fore', 0, 0.03], ['mag', 0.11, 0.69], ['rack', 0.79, 0.865], ['fore', 0.96, 1]];
+    r.L = [['fore', 0, 0.03], ['mag', 0.11, 0.69], ['rack', 0.785, 0.868], ['fore', 0.96, 1]];
     const q = track([[0.14, 0, 0, 0], [0.22, 0, -L * 1.02, 0.004], [0.31, -0.085, -L * 0.62, 0.05], [0.48, -0.085, -L * 0.62, 0.05], [0.575, 0, -L * 1.08, 0.004], [0.665, 0, 0, 0], [1, 0, 0, 0]], t), flip = seg(t, 0.29, 0.49);
     place(u, u.mag, q); if (flip > 0 && flip < 1) turnAbout(u.mag, u.mag.userData.flip || _s1.set(0, -L * 0.5, 0), flip * Math.PI); // the two ends match, so it lands where it started
-    setSlide(u, r.travel * hump(t, 0.80, 0.85, 0.99, 1) * (1 - slam(t, 0.862, 0.878)));
+    setSlide(u, r.travel * seg(t, 0.79, 0.835) * (1 - slam(t, 0.862, 0.878)));
     r.rz = lerpN(r.rz, -0.12, seg(t, 0.70, 0.80)); r.ry = lerpN(r.ry, 0.26, seg(t, 0.70, 0.80)); r.y -= seg(t, 0.68, 0.79) * 0.035; r.y -= hump(t, 0.15, 0.24, 0.58, 0.66) * 0.010;
     r.kick = bump(t, 0.655, 0.11) + bump(t, 0.87, 0.10) * 0.9; r.pull = hump(t, 0.80, 0.85, 0.86, 0.90);
   },

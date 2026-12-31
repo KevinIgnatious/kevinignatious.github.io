@@ -191,7 +191,7 @@ function paintGlove(o, x, y, z, nx, ny, nz, part, dorsal) {
       const c = Math.pow(0.5 + 0.5 * Math.sin(z * 520 + th * 2.4 + big * 7), 3) * smooth(0.016, 0.026, z) * (1 - smooth(0.040, 0.056, z)); o.h -= c * 1.6; o.t *= 1 - c * 0.24;
       stitch(o, z - CUFF_END + 0.0125, th * r, 0.9); if (Math.abs(th) > 2.6) stitch(o, (Math.PI - Math.abs(th)) * r, z, 1);
       wear = Math.max(wear, smooth(CUFF_END - 0.006, CUFF_END - 0.002, z) * 0.8);
-      if (nz > 0.75) { o.t *= 0.22; o.h = 0; }
+      if (z > CUFF_END - 0.006) { const in2 = smooth(0.0010, 0.0030, r - Math.hypot(x, (y + 0.001) * 1.24)); o.t *= 1 - in2 * 0.86; o.h *= 1 - in2; } // shadow inside the opening
     }
   }
   o.wear = wear * (0.45 + mid * 0.9);
@@ -446,9 +446,9 @@ export function makeHolds(u) {
     fore: () => {
       if (F.kind === 'pistol') { // thumbs forward: palm on the open panel, fingers over the right hand's, tight under the trigger guard
         const rh = handRods(1, hold('trig'), [1, 2, 3]);
-        return grasp(-1, { c: V(-G.width / 2 - 0.0005, G.pos.y + 0.006, G.pos.z + 0.004), n: V(0.88, 0.04, -0.46), f: V(0.42, -0.34, -0.84), palm: [-0.004, -0.0205, -0.052], fingers: { 4: { to: V(-fw - 0.001, floor + 0.004, T.z - 0.030), rest: [0.1, 0.0, 0.05, 0.05, 0], loose: 0.006 } } }, [gripBox, frame, ...rh]);
+        return grasp(-1, { c: V(-G.width / 2 - 0.0005, G.pos.y + 0.006, G.pos.z + 0.004), n: V(0.90, 0.06, 0.40), f: V(0.40, -0.26, -0.88), palm: [-0.004, -0.0205, -0.052], fingers: { 4: { to: V(-fw - 0.001, floor + 0.004, T.z - 0.030), rest: [0.1, 0.0, 0.05, 0.05, 0], loose: 0.006 } } }, [gripBox, frame, ...rh]);
       }
-      if (F.kind === 'vertical') return grasp(-1, { c: F.pos.clone().add(V(-F.width / 2, 0.002, 0.004)), n: V(0.92, 0, -0.40), f: V(0.05, -0.06, -1), palm: [-0.004, -0.0205, -0.054], fingers: { 4: { to: F.pos.clone().add(V(F.width * 0.2, 0.022, F.height ? Math.min(F.length, F.height) / 2 : 0.02)), loose: 0.004 } } }, [vert, frame]);
+      if (F.kind === 'vertical') return grasp(-1, { c: F.pos.clone().add(V(-F.width / 2, -0.007, 0.004)), n: V(0.96, 0.05, 0.22), f: V(0.22, -0.02, -0.97), palm: [-0.004, -0.0205, -0.054], fingers: { 4: { to: F.pos.clone().add(V(F.width * 0.2, 0.022, F.height ? Math.min(F.length, F.height) / 2 : 0.02)), loose: 0.004 } } }, [vert, frame]);
       // under the fore-end: palm up, elbow down, fingers up the far side, thumb along the near side
       const p = F.pos.clone().add(V(-F.width * 0.10, -F.height / 2, 0)), tight = F.kind === 'pump';
       return grasp(-1, { c: p, n: V(0.36, 0.93, 0.06), f: V(0.80, -0.10, -0.62), palm: [0.004, -0.0205, -0.062], fingers: { 4: { to: V(-F.width / 2, F.pos.y + F.height * 0.18, F.pos.z - (tight ? 0.030 : 0.040)), loose: 0.004 } } }, [foreBox]);
